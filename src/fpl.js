@@ -31,6 +31,8 @@ export async function syncFpl(env, { putDoc, getDoc }, when = new Date(), force 
     } else if (force || st.wasLive || !st.lastFull || now - st.lastFull >= 60 * 60e3 - 30e3) {
       await fullSync(env, { putDoc, getDoc }, st, now);
       st.wasLive = false;
+    } else if (!st.tipsAt || now - st.tipsAt >= 6 * 60 * 60e3) {
+      await tipsSync(env, { putDoc, getDoc }, st, now);
     } else return;
     st.error = null;
   } catch (e) {
@@ -118,7 +120,7 @@ async function loadPicks(st, teams, gw) {
   for (const t of teams) {
     try {
       const p = await fpl(`entry/${t.entry}/event/${gw}/picks/`);
-      by[t.entry] = { picks: p.picks.map((x) => [x.element, x.multiplier]), cost: p.entry_history?.event_transfers_cost || 0 };
+      by[t.entry] = { picks: p.picks.map((x) => [x.element, x.multiplier]), cost: p.entry_history?.event_transfers_cost || 0, bank: p.entry_history?.bank || 0 };
     } catch { /* team joined late or picks not out yet */ }
   }
   st.picks = { gw, by };
@@ -151,4 +153,45 @@ async function liveSync(env, db, st, gw, now) {
 async function listTeams(env) {
   const { results } = await env.DB.prepare("SELECT data FROM docs WHERE app='fpl' AND parent='teams' AND deleted=0").all();
   return results.map((r) => JSON.parse(r.data));
+}
+
+// Weekly-ish transfer tips: each team's weakest starters and affordable,
+// in-form replacements, ranked by FPL's own expected points (ep_next).
+async function tipsSync(env, db, st, now) {
+  st.tipsAt = now; // set first so a failure doesn't retry every minute
+  const teams = await listTeams(env);
+  if (!st.picks?.by) return;
+  const b = await fpl("bootstrap-static/");
+  const club = new Map(b.teams.map((t) => [t.id, t.short_name]));
+  const P = new Map(b.elements.map((e) => [e.id, e]));
+  const n = {};
+  for (const e of b.elements) n[e.id] = e.web_name;
+  await db.putDoc(env, "fpl", "_sync/names", n, "cron");
+  st.namesGw = st.picks.gw;
+  const ep = (e) => Number(e.ep_next) || 0;
+  const pool = b.elements.filter((e) => e.status === "a" && ep(e) > 0).sort((x, y) => ep(y) - ep(x));
+  const nextGw = (b.events.find((e) => e.is_next) || {}).id || null;
+  const out = {};
+  for (const t of teams) {
+    const pk = st.picks.by[t.entry];
+    if (!pk) continue;
+    const own = new Set(pk.picks.map(([el]) => el));
+    const clubs = {};
+    for (const [el] of pk.picks) { const c = P.get(el)?.team; clubs[c] = (clubs[c] || 0) + 1; }
+    const starters = pk.picks.filter(([, m]) => m > 0).map(([el]) => P.get(el)).filter(Boolean);
+    const weak = starters
+      .map((e) => ({ e, flag: e.status !== "a" }))
+      .sort((x, y) => (y.flag - x.flag) || ep(x.e) - ep(y.e))
+      .slice(0, 3);
+    out[t.entry] = weak.map(({ e, flag }) => {
+      const budget = e.now_cost + (pk.bank || 0);
+      const ins = pool.filter((c) => c.element_type === e.element_type && !own.has(c.id) && c.now_cost <= budget &&
+        ((clubs[c.team] || 0) - (c.team === e.team ? 1 : 0)) < 3 && ep(c) > ep(e)).slice(0, 3);
+      return {
+        out: { n: e.web_name, club: club.get(e.team), ep: ep(e), cost: e.now_cost / 10, flag, news: flag ? (e.news || "").slice(0, 120) : "" },
+        ins: ins.map((c) => ({ n: c.web_name, club: club.get(c.team), ep: ep(c), cost: c.now_cost / 10, form: Number(c.form) || 0 })),
+      };
+    }).filter((x) => x.ins.length || x.out.flag);
+  }
+  await db.putDoc(env, "fpl", "meta/tips", { gw: nextGw, updated: new Date(now).toISOString(), teams: out }, "cron");
 }

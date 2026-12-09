@@ -82,11 +82,11 @@ footer{background:var(--k);color:#fff;text-align:center;padding:28px 16px}footer
 .lrow{padding:10px 18px;margin-bottom:10px}.lrow summary{list-style:none;cursor:pointer}.lrow summary::-webkit-details-marker{display:none}
 .lrow .who{display:flex;flex-direction:column}.lrow .n{text-align:right}.lrow .tot{font-weight:700}
 .lrow.lo{outline:3px solid var(--red);outline-offset:-3px}
-.cmpbox{margin-bottom:18px}.cmpbox select{font:inherit;padding:10px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px;width:100%}.cmpgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}.cmpn{font-size:32px;font-weight:700;margin:6px 0}.picks li.same{opacity:.55}.picks li.dif span{font-weight:700}
+.cmpbox{margin-bottom:18px}.cmpbox select,.card>select[data-cmp]{font:inherit;padding:10px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px;width:100%}.cmpgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}.cmpn{font-size:32px;font-weight:700;margin:6px 0}.picks li.same{opacity:.55}.picks li.dif span{font-weight:700}
 .picks{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:4px}.picks li{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
 <nav><a class="brand" href="#table"><img src="logo.png" alt="">Dodo FPL</a>
-<a class="t" href="#table" data-v="table">Table</a><a class="t" href="#live" data-v="live">Live</a><a class="t" href="#hotshots" data-v="hotshots">Hot shots</a><a class="t" href="#rules" data-v="rules">Rules</a><a class="t" href="#pot" data-v="pot">The pot</a><a class="t" href="#gear" data-v="gear">Gear</a></nav>
+<a class="t" href="#table" data-v="table">Table</a><a class="t" href="#live" data-v="live">Live</a><a class="t" href="#tips" data-v="tips">Tips</a><a class="t" href="#hotshots" data-v="hotshots">Hot shots</a><a class="t" href="#rules" data-v="rules">Rules</a><a class="t" href="#pot" data-v="pot">The pot</a><a class="t" href="#gear" data-v="gear">Gear</a></nav>
 <header class="hero band"><div class="wrap">
 <div class="txt"><h1 class="big">Dodo</h1><p class="lede" id="lede">Fantasy Premier League, Dodo rules. Lowest score each gameweek takes the hot shot.</p><div class="btns" style="margin-top:18px"><a class="btn" href="#live">Live points</a><a class="btn w" href="https://fantasy.premierleague.com/leagues/100320/standings/c">FPL league ↗</a></div></div>
 <img class="crest" src="logo.png" alt="Dodo FPL badge">
@@ -107,7 +107,7 @@ const fmtDT=iso=>{try{return new Date(iso).toLocaleString([],{weekday:'short',mo
 const fmtD=s=>{if(!s)return'';const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'})};
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const money=n=>'$'+Number(n||0).toLocaleString();
-const view=()=>{const h=location.hash.slice(1);return['table','live','hotshots','rules','pot','gear'].includes(h)?h:'table'};
+const view=()=>{const h=location.hash.slice(1);return['table','live','tips','hotshots','rules','pot','gear'].includes(h)?h:'table'};
 const first=n=>String(n||'').split(' ')[0];
 
 // --- derived ---
@@ -140,6 +140,22 @@ function vLive(){
   ${vCompare(rows)}
   <div class="lhead"><span>#</span><span>Team</span><span class="n">GW</span><span class="n">Total</span></div>${body}
   <p class="note" style="margin-top:12px">Red = lowest gross score right now (hot shot zone). Tap a team to see its players. Auto-subs apply after the gameweek.</p></div></section>`;
+}
+function vTips(){
+  const T=S.tips;
+  if(!T)return `<section class="band"><div class="wrap"><div class="empty">${S.loaded?'Tips appear after the next sync.':'Loading…'}</div></div></section>`;
+  const teams=S.teams.filter(t=>T.teams?.[t.entry]).sort((a,b)=>a.team.localeCompare(b.team));
+  if(!teams.length)return `<section class="band"><div class="wrap"><div class="empty">No tips yet.</div></div></section>`;
+  let a=S.cmpA||localStorage.getItem('dodo-cmpA')||String(teams[0].entry);if(!T.teams[a])a=String(teams[0].entry);
+  const t=teams.find(x=>String(x.entry)===a),list=T.teams[a]||[];
+  const when=T.updated?new Date(T.updated).toLocaleString([], {weekday:'short',hour:'numeric',minute:'2-digit'}):'';
+  const m=v=>'£'+Number(v).toFixed(1)+'m';
+  const cards=list.map(x=>`<div class="card"><div class="note">Consider moving on</div><h3 style="margin:4px 0">${esc(x.out.n)} <span class="note">${esc(x.out.club||'')} · ${esc(m(x.out.cost))} · xP ${esc(x.out.ep)}</span></h3>${x.out.flag?`<p class="note" style="color:var(--red);margin:0 0 8px">Flagged${x.out.news?': '+esc(x.out.news):''}</p>`:''}
+    ${x.ins.length?`<ul class="picks">${x.ins.map(c=>`<li><span>${esc(c.n)} <span class="note">${esc(c.club||'')} · ${esc(m(c.cost))} · form ${esc(c.form)}</span></span><b>xP ${esc(c.ep)}</b></li>`).join('')}</ul>`:'<p class="note">No affordable upgrade found.</p>'}</div>`).join('');
+  return `<section class="band"><div class="wrap"><div class="sec"><h2>Transfer tips${T.gw?' for GW'+esc(T.gw):''}</h2><span class="note">Updated ${esc(when)}. xP = FPL's expected points next gameweek. Budget = player price + bank; 3-per-club rule applied.</span></div>
+  <div class="card" style="margin-bottom:18px"><select data-cmp="A" aria-label="Team">${teams.map(x=>`<option value="${x.entry}"${String(x.entry)===a?' selected':''}>${esc(x.team)} (${esc(x.player)})</option>`).join('')}</select></div>
+  ${list.length?`<div class="cmpgrid">${cards}</div>`:`<div class="empty">${esc(t.team)} looks set. No clear upgrades this week.</div>`}
+  <p class="note" style="margin-top:12px">Based on each team's latest confirmed squad. Prices are current FPL prices, so selling prices may differ slightly.</p></div></section>`;
 }
 function vCompare(rows){
   if(rows.length<2)return '';
@@ -236,7 +252,7 @@ function render(){
   $('.hero').style.display=v==='table'?'':'none';hero();
   const open=[...document.querySelectorAll('#app details[open]')].map(d=>d.querySelector('summary').textContent);
   if(S.err&&!S.teams.length){$('#app').innerHTML=`<section class="band"><div class="wrap"><div class="empty">${esc(S.err)}</div></div></section>`;return}
-  $('#app').innerHTML=v==='live'?vLive():v==='hotshots'?vShots():v==='rules'?vRules():v==='pot'?vPot():v==='gear'?vGear():vTable();
+  $('#app').innerHTML=v==='live'?vLive():v==='tips'?vTips():v==='hotshots'?vShots():v==='rules'?vRules():v==='pot'?vPot():v==='gear'?vGear():vTable();
   document.querySelectorAll('#app details').forEach(d=>{if(open.includes(d.querySelector('summary').textContent))d.open=true});
 }
 window.addEventListener('hashchange',()=>{render();scrollTo(0,0)});
@@ -279,6 +295,7 @@ render();
   const fail=err=>{S.err='Could not load: '+(err?.message||'error');render()};
   db.collection('teams').onSnapshot(s=>{S.teams=s.docs.map(d=>d.data());done()},fail);
   db.doc('meta/league').onSnapshot(s=>{S.meta=s.exists?s.data():null;render()},fail);
+  db.doc('meta/tips').onSnapshot(s=>{S.tips=s.exists?s.data():null;render()},fail);
   db.doc('meta/live').onSnapshot(s=>{S.live=s.exists?s.data():null;render()},fail);
   db.doc('meta/rules').onSnapshot(s=>{S.rules=s.exists?s.data():null;render()},fail);
   db.collection('hotshots').onSnapshot(s=>{S.shots=s.docs.map(d=>Object.assign({id:d.id},d.data()));render()},fail);
