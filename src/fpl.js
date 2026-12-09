@@ -19,7 +19,7 @@ async function fpl(path) {
 const fixturesOf = async (gw) => (await fpl(`fixtures/?event=${gw}`)).map((f) => ({ gw, k: Date.parse(f.kickoff_time), done: !!f.finished_provisional }));
 const liveGw = (fx, now) => fx.find((f) => f.k <= now && now <= f.k + LIVE_WINDOW && !f.done)?.gw || null;
 
-export async function syncFpl(env, { putDoc, getDoc }, when = new Date()) {
+export async function syncFpl(env, { putDoc, getDoc }, when = new Date(), force = false) {
   if (env.FPL_BASE) BASE = env.FPL_BASE;
   const now = when.getTime();
   const st = (await getDoc(env, "fpl", STATE)) || {};
@@ -28,7 +28,7 @@ export async function syncFpl(env, { putDoc, getDoc }, when = new Date()) {
     if (gw) {
       await liveSync(env, { putDoc, getDoc }, st, gw, now);
       st.wasLive = true;
-    } else if (st.wasLive || !st.lastFull || now - st.lastFull >= 60 * 60e3 - 30e3) {
+    } else if (force || st.wasLive || !st.lastFull || now - st.lastFull >= 60 * 60e3 - 30e3) {
       await fullSync(env, { putDoc, getDoc }, st, now);
       st.wasLive = false;
     } else return;

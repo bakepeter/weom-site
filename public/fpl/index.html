@@ -82,6 +82,7 @@ footer{background:var(--k);color:#fff;text-align:center;padding:28px 16px}footer
 .lrow{padding:10px 18px;margin-bottom:10px}.lrow summary{list-style:none;cursor:pointer}.lrow summary::-webkit-details-marker{display:none}
 .lrow .who{display:flex;flex-direction:column}.lrow .n{text-align:right}.lrow .tot{font-weight:700}
 .lrow.lo{outline:3px solid var(--red);outline-offset:-3px}
+.cmpbox{margin-bottom:18px}.cmpbox select{font:inherit;padding:10px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px;width:100%}.cmpgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}.cmpn{font-size:32px;font-weight:700;margin:6px 0}.picks li.same{opacity:.55}.picks li.dif span{font-weight:700}
 .picks{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:4px}.picks li{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
 <nav><a class="brand" href="#table"><img src="logo.png" alt="">Dodo FPL</a>
@@ -136,9 +137,29 @@ function vLive(){
     return `<ul class="picks">${xi.map(li).join('')}</ul>${bench.length?`<div class="note" style="margin-top:6px">Bench: ${bench.map(p=>esc(p[0])+' '+esc(p[1])).join(', ')}</div>`:''}`};
   const body=rows.map((t,i)=>`<details class="card lrow${t.gross===lo?' lo':''}"><summary><span class="rk">${i+1}</span><span class="who"><span class="tm">${esc(t.team)}</span><span class="mg">${esc(t.player)}${t.cap?' · C '+esc(t.cap):''} · ${esc(t.played)}/11 played</span></span><span class="n"><b>${esc(t.net)}</b>${t.hits?`<span class="note"> (-${esc(t.hits)})</span>`:''}</span><span class="n tot">${esc(t.total)}</span></summary>${pk(t)}</details>`).join('');
   return `<section class="band"><div class="wrap"><div class="sec"><h2>Live points</h2><span class="note">${head}</span></div>
+  ${vCompare(rows)}
   <div class="lhead"><span>#</span><span>Team</span><span class="n">GW</span><span class="n">Total</span></div>${body}
   <p class="note" style="margin-top:12px">Red = lowest gross score right now (hot shot zone). Tap a team to see its players. Auto-subs apply after the gameweek.</p></div></section>`;
 }
+function vCompare(rows){
+  if(rows.length<2)return '';
+  const ids=rows.map(r=>String(r.entry));let a=S.cmpA||localStorage.getItem('dodo-cmpA')||ids[0],b=S.cmpB||ids.find(x=>x!==a);
+  if(!ids.includes(a))a=ids[0];if(!ids.includes(b)||b===a)b=ids.find(x=>x!==a);
+  const A=rows.find(r=>String(r.entry)===a),B=rows.find(r=>String(r.entry)===b);
+  const sel=(k,v)=>`<select data-cmp="${k}" aria-label="Team ${k}">${rows.map(r=>`<option value="${r.entry}"${String(r.entry)===v?' selected':''}>${esc(r.team)} (${esc(r.player)})</option>`).join('')}</select>`;
+  const xi=t=>t.picks.filter(p=>p[2]>0);
+  const setOf=t=>new Map(xi(t).map(p=>[p[0],p[2]]));
+  const sa=setOf(A),sb=setOf(B);
+  const diff=(t,other)=>xi(t).reduce((s,p)=>s+(other.has(p[0])&&other.get(p[0])===p[2]?0:p[1]*(p[2]-(other.get(p[0])||0))),0);
+  const col=(t,other)=>`<div class="card"><div class="tm">${esc(t.team)}</div><div class="mg">${esc(t.player)}</div><div class="cmpn">${esc(t.net)}<span class="note"> GW pts${t.hits?' (-'+esc(t.hits)+' hit)':''}</span></div>
+    <ul class="picks">${xi(t).map(p=>{const same=other.has(p[0])&&other.get(p[0])===p[2];return `<li class="${same?'same':'dif'}"><span>${esc(p[0])}${p[2]===2?' (C)':p[2]===3?' (TC)':''}${p[3]>0?'':' <span class="note">yet to play</span>'}</span><b>${esc(p[1]*p[2])}</b></li>`}).join('')}</ul></div>`;
+  const da=diff(A,sb),db_=diff(B,sa);
+  return `<div class="card cmpbox"><div class="sec" style="margin-bottom:10px"><h3>Compare</h3><span class="note">Grey = same player, same armband. Bold = differentials.</span></div>
+   <div class="row2">${sel('A',a)}${sel('B',b)}</div>
+   <p style="margin:10px 0"><b>Differentials:</b> ${esc(A.team)} ${da>=0?'+':''}${esc(da)} vs ${esc(B.team)} ${db_>=0?'+':''}${esc(db_)} · gap ${esc(A.net-B.net)}</p>
+   <div class="cmpgrid">${col(A,sb)}${col(B,sa)}</div></div>`;
+}
+document.addEventListener('change',e=>{const k=e.target.dataset?.cmp;if(!k)return;if(k==='A'){S.cmpA=e.target.value;try{localStorage.setItem('dodo-cmpA',e.target.value)}catch(_){}}else S.cmpB=e.target.value;render()});
 function vTable(){
   if(!S.teams.length)return `<section class="band"><div class="wrap"><div class="empty">${S.loaded?'No standings yet. They sync after each gameweek.':'Loading the table…'}</div></div></section>`;
   const st=sorted(),pr=prevRanks(),L=lows(),n=gws(),cnt={};L.forEach(l=>l.losers.forEach(t=>cnt[t.entry]=(cnt[t.entry]||0)+1));
