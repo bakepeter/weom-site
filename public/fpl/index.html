@@ -77,11 +77,17 @@ footer{background:var(--k);color:#fff;text-align:center;padding:28px 16px}footer
 @media(max-width:860px){.hero .wrap{grid-template-columns:minmax(0,1fr)}.hero .txt{text-align:center}.hero .txt .btns{justify-content:center}.lede{margin-inline:auto}.crest{max-width:240px}.hero::after{display:none}}
 @media(prefers-reduced-motion:no-preference){.crest{animation:bob 4s ease-in-out infinite}@keyframes bob{50%{transform:translateY(-6px) rotate(-1deg)}}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:2px solid var(--soft)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut);font-size:12px}.stack td:empty{display:none}}
+.lhead,.lrow summary{display:grid;grid-template-columns:32px minmax(0,1fr) 64px 64px;gap:8px;align-items:center}
+.lhead{padding:0 18px 6px;font-size:13px;font-weight:700;color:var(--mut)}
+.lrow{padding:10px 18px;margin-bottom:10px}.lrow summary{list-style:none;cursor:pointer}.lrow summary::-webkit-details-marker{display:none}
+.lrow .who{display:flex;flex-direction:column}.lrow .n{text-align:right}.lrow .tot{font-weight:700}
+.lrow.lo{outline:3px solid var(--red);outline-offset:-3px}
+.picks{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:4px}.picks li{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
 <nav><a class="brand" href="#table"><img src="logo.png" alt="">Dodo FPL</a>
-<a class="t" href="#table" data-v="table">Table</a><a class="t" href="#hotshots" data-v="hotshots">Hot shots</a><a class="t" href="#rules" data-v="rules">Rules</a><a class="t" href="#pot" data-v="pot">The pot</a><a class="t" href="#gear" data-v="gear">Gear</a></nav>
+<a class="t" href="#table" data-v="table">Table</a><a class="t" href="#live" data-v="live">Live</a><a class="t" href="#hotshots" data-v="hotshots">Hot shots</a><a class="t" href="#rules" data-v="rules">Rules</a><a class="t" href="#pot" data-v="pot">The pot</a><a class="t" href="#gear" data-v="gear">Gear</a></nav>
 <header class="hero band"><div class="wrap">
-<div class="txt"><h1 class="big">Dodo</h1><p class="lede" id="lede">Fantasy Premier League, Dodo rules. Lowest score each gameweek takes the hot shot.</p><div class="btns" style="margin-top:18px"><a class="btn" href="https://www.fplgameweek.com/#/26/team/18641/league/100320">Live points ↗</a><a class="btn w" href="https://fantasy.premierleague.com/leagues/100320/standings/c">FPL league ↗</a></div></div>
+<div class="txt"><h1 class="big">Dodo</h1><p class="lede" id="lede">Fantasy Premier League, Dodo rules. Lowest score each gameweek takes the hot shot.</p><div class="btns" style="margin-top:18px"><a class="btn" href="#live">Live points</a><a class="btn w" href="https://fantasy.premierleague.com/leagues/100320/standings/c">FPL league ↗</a></div></div>
 <img class="crest" src="logo.png" alt="Dodo FPL badge">
 <div><div class="pin"><div class="lab">Top of the table</div><div class="who" id="pLead">…</div><div class="num" id="pLeadN"></div></div>
 <div class="pin hs"><div class="lab" id="pHsL">Hot shot</div><div class="who" id="pHs">…</div><div class="num" id="pHsN"></div></div></div>
@@ -100,7 +106,7 @@ const fmtDT=iso=>{try{return new Date(iso).toLocaleString([],{weekday:'short',mo
 const fmtD=s=>{if(!s)return'';const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'})};
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const money=n=>'$'+Number(n||0).toLocaleString();
-const view=()=>{const h=location.hash.slice(1);return['table','hotshots','rules','pot','gear'].includes(h)?h:'table'};
+const view=()=>{const h=location.hash.slice(1);return['table','live','hotshots','rules','pot','gear'].includes(h)?h:'table'};
 const first=n=>String(n||'').split(' ')[0];
 
 // --- derived ---
@@ -118,6 +124,21 @@ function hero(){
   const m=S.meta;if(m){const bits=[];if(m.live)bits.push('LIVE: GW'+m.liveGw+' scores update every minute');else if(m.gw)bits.push('GW'+m.gw+' done');if(m.nextDeadline)bits.push('GW'+(m.gw+1)+' deadline '+fmtDT(m.nextDeadline));$('#lede').textContent=bits.join(' · ')+'. Lowest score each gameweek takes the hot shot.'}
 }
 
+function vLive(){
+  const L=S.live;
+  if(!L)return `<section class="band"><div class="wrap"><div class="empty">${S.loaded?'Live scores show up after the next sync.':'Loading…'}</div></div></section>`;
+  const rows=Object.entries(L.teams||{}).map(([e,t])=>Object.assign({entry:Number(e)},t)).sort((a,b)=>b.net-a.net||b.total-a.total);
+  const lo=rows.length?Math.min(...rows.map(r=>r.gross)):null;
+  const when=L.updated?new Date(L.updated).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):'';
+  const head=L.live?`<span style="background:var(--red);color:#fff;font-weight:700;padding:2px 8px;border-radius:999px">LIVE</span> GW${esc(L.gw)} · updated ${esc(when)}, refreshes every minute`:`GW${esc(L.gw)} · final as of ${esc(when)}`;
+  const pk=t=>{const xi=t.picks.filter(p=>p[2]>0),bench=t.picks.filter(p=>p[2]===0);
+    const li=p=>`<li><span>${esc(p[0])}${p[2]===2?' (C)':p[2]===3?' (TC)':''}${p[3]>0?'':' <span class="note">yet to play</span>'}</span><b>${esc(p[1]*(p[2]||1))}</b></li>`;
+    return `<ul class="picks">${xi.map(li).join('')}</ul>${bench.length?`<div class="note" style="margin-top:6px">Bench: ${bench.map(p=>esc(p[0])+' '+esc(p[1])).join(', ')}</div>`:''}`};
+  const body=rows.map((t,i)=>`<details class="card lrow${t.gross===lo?' lo':''}"><summary><span class="rk">${i+1}</span><span class="who"><span class="tm">${esc(t.team)}</span><span class="mg">${esc(t.player)}${t.cap?' · C '+esc(t.cap):''} · ${esc(t.played)}/11 played</span></span><span class="n"><b>${esc(t.net)}</b>${t.hits?`<span class="note"> (-${esc(t.hits)})</span>`:''}</span><span class="n tot">${esc(t.total)}</span></summary>${pk(t)}</details>`).join('');
+  return `<section class="band"><div class="wrap"><div class="sec"><h2>Live points</h2><span class="note">${head}</span></div>
+  <div class="lhead"><span>#</span><span>Team</span><span class="n">GW</span><span class="n">Total</span></div>${body}
+  <p class="note" style="margin-top:12px">Red = lowest gross score right now (hot shot zone). Tap a team to see its players. Auto-subs apply after the gameweek.</p></div></section>`;
+}
 function vTable(){
   if(!S.teams.length)return `<section class="band"><div class="wrap"><div class="empty">${S.loaded?'No standings yet. They sync after each gameweek.':'Loading the table…'}</div></div></section>`;
   const st=sorted(),pr=prevRanks(),L=lows(),n=gws(),cnt={};L.forEach(l=>l.losers.forEach(t=>cnt[t.entry]=(cnt[t.entry]||0)+1));
@@ -194,7 +215,7 @@ function render(){
   $('.hero').style.display=v==='table'?'':'none';hero();
   const open=[...document.querySelectorAll('#app details[open]')].map(d=>d.querySelector('summary').textContent);
   if(S.err&&!S.teams.length){$('#app').innerHTML=`<section class="band"><div class="wrap"><div class="empty">${esc(S.err)}</div></div></section>`;return}
-  $('#app').innerHTML=v==='hotshots'?vShots():v==='rules'?vRules():v==='pot'?vPot():v==='gear'?vGear():vTable();
+  $('#app').innerHTML=v==='live'?vLive():v==='hotshots'?vShots():v==='rules'?vRules():v==='pot'?vPot():v==='gear'?vGear():vTable();
   document.querySelectorAll('#app details').forEach(d=>{if(open.includes(d.querySelector('summary').textContent))d.open=true});
 }
 window.addEventListener('hashchange',()=>{render();scrollTo(0,0)});
@@ -237,6 +258,7 @@ render();
   const fail=err=>{S.err='Could not load: '+(err?.message||'error');render()};
   db.collection('teams').onSnapshot(s=>{S.teams=s.docs.map(d=>d.data());done()},fail);
   db.doc('meta/league').onSnapshot(s=>{S.meta=s.exists?s.data():null;render()},fail);
+  db.doc('meta/live').onSnapshot(s=>{S.live=s.exists?s.data():null;render()},fail);
   db.doc('meta/rules').onSnapshot(s=>{S.rules=s.exists?s.data():null;render()},fail);
   db.collection('hotshots').onSnapshot(s=>{S.shots=s.docs.map(d=>Object.assign({id:d.id},d.data()));render()},fail);
   db.collection('gear').onSnapshot(s=>{S.gear=s.docs.map(d=>Object.assign({id:d.id},d.data()));render()},fail);

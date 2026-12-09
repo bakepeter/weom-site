@@ -61,7 +61,13 @@ async function fullSync(env, db, st, now) {
   const fx = gw ? [...(await fixturesOf(gw)), ...(gw < 38 ? await fixturesOf(gw + 1) : [])] : [];
   st.fixtures = fx;
   st.lastFull = now;
-  st.picks = st.picks?.gw > gw ? st.picks : null; // drop stale cached picks
+  if (st.picks?.gw !== gw) st.picks = null; // picks are per gameweek
+  if (gw) {
+    const teams = await listTeams(env);
+    await loadPicks(st, teams, gw);
+    const live = await fpl(`event/${gw}/live/`);
+    await writeLive(env, db, st, gw, teams, live, now, false);
+  }
   const meta = (await db.getDoc(env, "fpl", "meta/league")) || {};
   const allDone = fx.filter((f) => f.gw === gw).every((f) => f.done);
   const nextGwFirst = fx.filter((f) => f.gw === gw + 1).map((f) => f.k);
@@ -73,17 +79,55 @@ async function fullSync(env, db, st, now) {
   }, "cron");
 }
 
+// Player names, cached once per gameweek (bootstrap-static is large).
+async function names(env, db, st, gw) {
+  if (st.namesGw === gw) return (await db.getDoc(env, "fpl", "_sync/names")) || {};
+  const b = await fpl("bootstrap-static/");
+  const n = {};
+  for (const e of b.elements) n[e.id] = e.web_name;
+  await db.putDoc(env, "fpl", "_sync/names", n, "cron");
+  st.namesGw = gw;
+  return n;
+}
+
+// Build meta/live: each team's live gameweek, with every pick.
+async function writeLive(env, db, st, gw, teams, live, now, isLive) {
+  const nm = await names(env, db, st, gw).catch(() => ({}));
+  const stat = new Map(live.elements.map((e) => [e.id, e.stats]));
+  const out = {};
+  for (const t of teams) {
+    const pk = st.picks?.by?.[t.entry];
+    if (!pk) continue;
+    let gross = 0, played = 0, cap = null;
+    const picks = pk.picks.map(([el, m]) => {
+      const s = stat.get(el) || {};
+      const p = s.total_points || 0;
+      gross += p * m;
+      if (m > 0 && s.minutes > 0) played++;
+      if (m >= 2) cap = nm[el] || String(el);
+      return [nm[el] || String(el), p, m, s.minutes || 0];
+    });
+    out[t.entry] = { team: t.team, player: t.player, gross, hits: pk.cost, net: gross - pk.cost, total: (t.total || 0), played, cap, picks };
+  }
+  await db.putDoc(env, "fpl", "meta/live", { gw, live: isLive, updated: new Date(now).toISOString(), teams: out }, "cron");
+}
+
+async function loadPicks(st, teams, gw) {
+  if (st.picks?.gw === gw && teams.every((t) => st.picks.by[t.entry])) return;
+  const by = {};
+  for (const t of teams) {
+    try {
+      const p = await fpl(`entry/${t.entry}/event/${gw}/picks/`);
+      by[t.entry] = { picks: p.picks.map((x) => [x.element, x.multiplier]), cost: p.entry_history?.event_transfers_cost || 0 };
+    } catch { /* team joined late or picks not out yet */ }
+  }
+  st.picks = { gw, by };
+}
+
 async function liveSync(env, db, st, gw, now) {
   const teams = await listTeams(env);
   // Picks are fixed after the deadline: fetch once per gameweek.
-  if (!st.picks || st.picks.gw !== gw) {
-    const by = {};
-    for (const t of teams) {
-      const p = await fpl(`entry/${t.entry}/event/${gw}/picks/`);
-      by[t.entry] = { picks: p.picks.map((x) => [x.element, x.multiplier]), cost: p.entry_history?.event_transfers_cost || 0 };
-    }
-    st.picks = { gw, by };
-  }
+  await loadPicks(st, teams, gw);
   const live = await fpl(`event/${gw}/live/`);
   const pts = new Map(live.elements.map((e) => [e.id, e.stats.total_points]));
   for (const t of teams) {
@@ -96,6 +140,7 @@ async function liveSync(env, db, st, gw, now) {
     P[gw - 1] = gross - pk.cost; H[gw - 1] = pk.cost;
     await db.putDoc(env, "fpl", `teams/${t.entry}`, { ...t, pts: P, hits: H, total: base + gross - pk.cost }, "cron");
   }
+  await writeLive(env, db, st, gw, await listTeams(env), live, now, true);
   // Refresh fixture status so we stop when the last match ends.
   const fresh = await fixturesOf(gw);
   st.fixtures = [...fresh, ...(st.fixtures || []).filter((f) => f.gw !== gw)];
