@@ -106,10 +106,12 @@ async function api(req, env, url, s) {
     if (!atLeast(s, app, "member")) return json({ error: "No write access" }, 403);
     const size = Number(req.headers.get("content-length") || 0);
     if (size > 100 * 1024 * 1024) return json({ error: "Max 100 MB" }, 413);
-    const id = crypto.randomUUID();
+    // Admins may keep an existing id (used to migrate old uploads).
+    const want = url.searchParams.get("id");
+    const id = want && atLeast(s, app, "admin") && /^[\w-]{8,64}$/.test(want) ? want : crypto.randomUUID();
     const type = req.headers.get("content-type") || "application/octet-stream";
     await env.BLOBS.put(id, req.body, { httpMetadata: { contentType: type } });
-    await env.DB.prepare("INSERT INTO blobs(id,app,type,size,name,created,by) VALUES(?,?,?,?,?,?,?)").bind(id, app, type, size, url.searchParams.get("name") || "", Date.now(), s.uid).run();
+    await env.DB.prepare("INSERT OR REPLACE INTO blobs(id,app,type,size,name,created,by) VALUES(?,?,?,?,?,?,?)").bind(id, app, type, size, url.searchParams.get("name") || "", Date.now(), s.uid).run();
     return json({ id });
   }
   return json({ error: "Not found" }, 404);
