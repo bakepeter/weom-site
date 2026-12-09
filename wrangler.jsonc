@@ -1,0 +1,13 @@
+{
+  "name": "weom",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "weom", "database_id": "75b87184-7859-4438-a7de-6976e2a6891b" }
+  ],
+  // Video storage: uncomment once R2 is enabled in the Cloudflare dashboard.
+  // "r2_buckets": [ { "binding": "BLOBS", "bucket_name": "weom-media" } ],
+  "triggers": { "crons": ["* * * * *"] },
+  "vars": { "FPL_LEAGUE": "100320" }
+}

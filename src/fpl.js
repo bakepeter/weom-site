@@ -1,0 +1,109 @@
+// Dodo FPL sync. Runs every minute from the cron trigger.
+// - During a match window: pulls the gameweek's live player points and
+//   recomputes each team's live score from its cached picks (1-2 FPL calls/min).
+// - Otherwise: a full sync of standings + each team's history once an hour,
+//   and once right after a match window closes.
+// Live scores do not apply automatic subs; the hourly full sync uses FPL's
+// official numbers and corrects them.
+
+let BASE = "https://fantasy.premierleague.com/api/";
+const LIVE_WINDOW = 130 * 60e3; // kickoff to roughly full time
+const STATE = "_sync/state";
+
+async function fpl(path) {
+  const r = await fetch(BASE + path, { headers: { "user-agent": "Mozilla/5.0 (dodo-league-sync)", accept: "application/json" } });
+  if (!r.ok) throw new Error(`FPL ${path} -> ${r.status}`);
+  return r.json();
+}
+
+const fixturesOf = async (gw) => (await fpl(`fixtures/?event=${gw}`)).map((f) => ({ gw, k: Date.parse(f.kickoff_time), done: !!f.finished_provisional }));
+const liveGw = (fx, now) => fx.find((f) => f.k <= now && now <= f.k + LIVE_WINDOW && !f.done)?.gw || null;
+
+export async function syncFpl(env, { putDoc, getDoc }, when = new Date()) {
+  if (env.FPL_BASE) BASE = env.FPL_BASE;
+  const now = when.getTime();
+  const st = (await getDoc(env, "fpl", STATE)) || {};
+  const gw = liveGw(st.fixtures || [], now);
+  try {
+    if (gw) {
+      await liveSync(env, { putDoc, getDoc }, st, gw, now);
+      st.wasLive = true;
+    } else if (st.wasLive || !st.lastFull || now - st.lastFull >= 60 * 60e3 - 30e3) {
+      await fullSync(env, { putDoc, getDoc }, st, now);
+      st.wasLive = false;
+    } else return;
+    st.error = null;
+  } catch (e) {
+    st.error = String(e.message || e).slice(0, 300);
+    st.errorAt = now;
+  }
+  await putDoc(env, "fpl", STATE, st, "cron");
+}
+
+async function fullSync(env, db, st, now) {
+  const league = env.FPL_LEAGUE || "100320";
+  const standings = await fpl(`leagues-classic/${league}/standings/`);
+  const rows = standings.standings?.results || [];
+  let gw = 0;
+  for (const r of rows) {
+    const h = await fpl(`entry/${r.entry}/history/`);
+    const cur = h.current || [];
+    gw = Math.max(gw, cur.at(-1)?.event || 0);
+    const pts = [], hits = [];
+    for (const e of cur) { pts[e.event - 1] = e.points - e.event_transfers_cost; hits[e.event - 1] = e.event_transfers_cost; }
+    for (let i = 0; i < pts.length; i++) { if (pts[i] == null) { pts[i] = 0; hits[i] = 0; } }
+    await db.putDoc(env, "fpl", `teams/${r.entry}`, {
+      entry: r.entry, team: r.entry_name, player: r.player_name, total: r.total, rank: r.rank,
+      pts, hits, chips: (h.chips || []).map((c) => ({ gw: c.event, name: c.name })),
+    }, "cron");
+  }
+  // Fixtures for this gameweek and the next one, so we know when to go live.
+  const fx = gw ? [...(await fixturesOf(gw)), ...(gw < 38 ? await fixturesOf(gw + 1) : [])] : [];
+  st.fixtures = fx;
+  st.lastFull = now;
+  st.picks = st.picks?.gw > gw ? st.picks : null; // drop stale cached picks
+  const meta = (await db.getDoc(env, "fpl", "meta/league")) || {};
+  const allDone = fx.filter((f) => f.gw === gw).every((f) => f.done);
+  const nextGwFirst = fx.filter((f) => f.gw === gw + 1).map((f) => f.k);
+  await db.putDoc(env, "fpl", "meta/league", {
+    ...meta, id: Number(league), name: standings.league?.name || meta.name, gw: allDone ? gw : Math.max(0, gw - 1),
+    live: false, liveGw: null,
+    nextDeadline: nextGwFirst.length ? new Date(Math.min(...nextGwFirst) - 90 * 60e3).toISOString() : meta.nextDeadline || null,
+    syncedAt: new Date(now).toISOString(),
+  }, "cron");
+}
+
+async function liveSync(env, db, st, gw, now) {
+  const teams = await listTeams(env);
+  // Picks are fixed after the deadline: fetch once per gameweek.
+  if (!st.picks || st.picks.gw !== gw) {
+    const by = {};
+    for (const t of teams) {
+      const p = await fpl(`entry/${t.entry}/event/${gw}/picks/`);
+      by[t.entry] = { picks: p.picks.map((x) => [x.element, x.multiplier]), cost: p.entry_history?.event_transfers_cost || 0 };
+    }
+    st.picks = { gw, by };
+  }
+  const live = await fpl(`event/${gw}/live/`);
+  const pts = new Map(live.elements.map((e) => [e.id, e.stats.total_points]));
+  for (const t of teams) {
+    const pk = st.picks.by[t.entry];
+    if (!pk) continue;
+    const gross = pk.picks.reduce((s, [el, m]) => s + (pts.get(el) || 0) * m, 0);
+    const P = [...(t.pts || [])], H = [...(t.hits || [])];
+    const base = (t.total || 0) - (P[gw - 1] ?? 0); // total before this gameweek
+    while (P.length < gw - 1) { P.push(0); H.push(0); }
+    P[gw - 1] = gross - pk.cost; H[gw - 1] = pk.cost;
+    await db.putDoc(env, "fpl", `teams/${t.entry}`, { ...t, pts: P, hits: H, total: base + gross - pk.cost }, "cron");
+  }
+  // Refresh fixture status so we stop when the last match ends.
+  const fresh = await fixturesOf(gw);
+  st.fixtures = [...fresh, ...(st.fixtures || []).filter((f) => f.gw !== gw)];
+  const meta = (await db.getDoc(env, "fpl", "meta/league")) || {};
+  await db.putDoc(env, "fpl", "meta/league", { ...meta, live: true, liveGw: gw, syncedAt: new Date(now).toISOString() }, "cron");
+}
+
+async function listTeams(env) {
+  const { results } = await env.DB.prepare("SELECT data FROM docs WHERE app='fpl' AND parent='teams' AND deleted=0").all();
+  return results.map((r) => JSON.parse(r.data));
+}

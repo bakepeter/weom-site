@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in · WEOM</title>
+<link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Work+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--k:#141414;--gold:#f4c21b;--aqua:#3fbdb8}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--aqua);font:16px/1.5 "Work Sans",system-ui,sans-serif;color:var(--k)}
+body.fpl{background:#f1e2a2}
+.card{background:#fff;border:3px solid var(--k);border-radius:18px;box-shadow:6px 6px 0 var(--k);padding:28px;width:min(92vw,400px);text-align:center}
+img{width:120px;height:120px;object-fit:contain}
+h1{font:400 34px "Alfa Slab One",Georgia,serif;margin:8px 0 4px}
+p{margin:0 0 18px;color:#4b5563}
+form{display:grid;gap:12px;text-align:left}
+label{display:grid;gap:4px;font-weight:700;font-size:14px}
+input{font:16px "Work Sans",sans-serif;padding:12px;border:2px solid var(--k);border-radius:10px;min-height:46px;background:#fff;color:var(--k)}
+button{font:700 17px "Work Sans",sans-serif;min-height:48px;border:3px solid var(--k);border-radius:12px;background:var(--gold);box-shadow:3px 3px 0 var(--k);cursor:pointer}
+#err{color:#b42318;font-weight:700;min-height:1.5em;margin:0}
+</style></head><body>
+<div class="card">
+  <img id="logo" alt="">
+  <h1 id="ttl">WEOM</h1>
+  <p id="sub">Enter the group code.</p>
+  <form id="f">
+    <label>Your name<input name="name" autocomplete="name" required placeholder="First and last"></label>
+    <label>Group code<input name="code" autocomplete="current-password" required></label>
+    <button>Let me in</button>
+    <p id="err" role="alert"></p>
+  </form>
+</div>
+<script>
+const q=new URLSearchParams(location.search),app=q.get('app')||((q.get('next')||'').startsWith('/fpl')?'fpl':'weom');
+if(app==='fpl'){document.body.className='fpl';ttl.textContent='Dodo FPL';logo.src='/fpl/logo.png'}else{logo.src='/fpl/logo.png';logo.style.display='none'}
+f.onsubmit=async e=>{e.preventDefault();err.textContent='';const d=Object.fromEntries(new FormData(f));
+ const r=await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(d)});
+ if(!r.ok){err.textContent='That code didn\'t work.';return}
+ const next=q.get('next');location.href=next&&next.startsWith('/')&&!next.startsWith('//')?next:(app==='fpl'?'/fpl/':'/')};
+</script></body></html>

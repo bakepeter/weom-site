@@ -1,0 +1,158 @@
+// WEOM + Dodo FPL on one Cloudflare Worker.
+// Static pages live in /public. This Worker gates them behind a group code,
+// serves a tiny document store (D1) that mimics the Claude artifact db API,
+// stores hot shot videos (R2), and syncs FPL on a cron.
+import { syncFpl } from "./fpl.js";
+
+const APPS = ["weom", "fpl"];
+const COOKIE = "weom_s";
+const DAY = 86400e3;
+const json = (o, s = 200, h = {}) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store", ...h } });
+
+// ---------- auth ----------
+const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const ub64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+async function sha256(s) { return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join(""); }
+async function setting(env, k) { return (await env.DB.prepare("SELECT v FROM settings WHERE k=?").bind(k).first())?.v ?? null; }
+async function hmacKey(env) {
+  let secret = await setting(env, "session_secret");
+  if (!secret) {
+    secret = b64u(crypto.getRandomValues(new Uint8Array(32)));
+    await env.DB.prepare("INSERT OR IGNORE INTO settings(k,v) VALUES('session_secret',?)").bind(secret).run();
+    secret = await setting(env, "session_secret");
+  }
+  return crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+}
+async function makeCookie(env, sess) {
+  const body = b64u(new TextEncoder().encode(JSON.stringify(sess)));
+  const sig = b64u(await crypto.subtle.sign("HMAC", await hmacKey(env), new TextEncoder().encode(body)));
+  return `${COOKIE}=${body}.${sig}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${Math.floor((sess.exp - Date.now()) / 1000)}`;
+}
+async function session(req, env) {
+  const m = (req.headers.get("cookie") || "").match(new RegExp(`${COOKIE}=([\\w-]+)\\.([\\w-]+)`));
+  if (!m) return null;
+  try {
+    const ok = await crypto.subtle.verify("HMAC", await hmacKey(env), ub64u(m[2]), new TextEncoder().encode(m[1]));
+    if (!ok) return null;
+    const s = JSON.parse(new TextDecoder().decode(ub64u(m[1])));
+    return s.exp > Date.now() ? s : null;
+  } catch { return null; }
+}
+const RANK = { view: 1, member: 2, admin: 3 };
+const role = (s, app) => (s?.grants?.[app]) || null;
+const atLeast = (s, app, r) => (RANK[role(s, app)] || 0) >= RANK[r];
+
+// Who may write which path. Cron writes bypass this.
+function canWrite(s, app, path) {
+  if (atLeast(s, app, "admin")) return true;
+  if (!atLeast(s, app, "member")) return false;
+  if (app === "weom") return true;
+  if (app === "fpl") return /^hotshots\/[\w-]+$/.test(path);
+  return false;
+}
+
+async function login(req, env) {
+  const { code = "", name = "" } = await req.json().catch(() => ({}));
+  const g = await setting(env, "code:" + (await sha256(String(code).trim().toLowerCase())));
+  if (!g) return json({ error: "Wrong code" }, 401);
+  const prev = (await session(req, env)) || {};
+  const grants = { ...(prev.grants || {}) };
+  for (const [app, r] of Object.entries(JSON.parse(g))) if ((RANK[r] || 0) > (RANK[grants[app]] || 0)) grants[app] = r;
+  const sess = { uid: prev.uid || crypto.randomUUID(), name: String(name || prev.name || "").slice(0, 60), grants, exp: Date.now() + 365 * DAY };
+  return json({ ok: true, grants }, 200, { "set-cookie": await makeCookie(env, sess) });
+}
+
+// ---------- document store ----------
+const validPath = (p) => typeof p === "string" && /^[\w-]+(\/[\w-]+)*$/.test(p) && p.length < 300;
+const parentOf = (p) => p.split("/").slice(0, -1).join("/");
+let lastTs = 0;
+const nextTs = () => (lastTs = Math.max(Date.now(), lastTs + 1));
+
+export async function putDoc(env, app, path, data, by = null) {
+  const del = data === null, ts = nextTs();
+  await env.DB.prepare("INSERT INTO docs(app,path,parent,data,deleted,updated,by) VALUES(?,?,?,?,?,?,?) ON CONFLICT(app,path) DO UPDATE SET data=excluded.data,deleted=excluded.deleted,updated=excluded.updated,by=excluded.by")
+    .bind(app, path, parentOf(path), del ? null : JSON.stringify(data), del ? 1 : 0, ts, by).run();
+  return ts;
+}
+export async function getDoc(env, app, path) {
+  const r = await env.DB.prepare("SELECT data FROM docs WHERE app=? AND path=? AND deleted=0").bind(app, path).first();
+  return r ? JSON.parse(r.data) : null;
+}
+
+async function api(req, env, url, s) {
+  const [, , app, op] = url.pathname.split("/"); // /api/:app/:op
+  if (!APPS.includes(app)) return json({ error: "Unknown app" }, 404);
+  if (!atLeast(s, app, "view")) return json({ error: "Sign in" }, 401);
+
+  if (op === "me") return json({ uid: s.uid, name: s.name, role: role(s, app) });
+
+  if (op === "changes") {
+    const since = Number(url.searchParams.get("since") || 0);
+    const { results } = await env.DB.prepare("SELECT path,data,deleted,updated FROM docs WHERE app=? AND updated>? ORDER BY updated LIMIT 5000").bind(app, since).all();
+    return json({ rows: results.map((r) => ({ p: r.path, d: r.deleted ? null : JSON.parse(r.data), u: r.updated })), now: Date.now() });
+  }
+
+  if (op === "doc" && (req.method === "PUT" || req.method === "DELETE")) {
+    const path = url.searchParams.get("path");
+    if (!validPath(path) || path.split("/").length % 2) return json({ error: "Bad path" }, 400);
+    if (!canWrite(s, app, path)) return json({ error: "No write access" }, 403);
+    const data = req.method === "DELETE" ? null : await req.json();
+    if (data !== null && (typeof data !== "object" || JSON.stringify(data).length > 200_000)) return json({ error: "Bad data" }, 400);
+    return json({ ok: true, u: await putDoc(env, app, path, data, s.uid) });
+  }
+
+  if (op === "blob" && req.method === "POST") {
+    if (!env.BLOBS) return json({ error: "Video storage not enabled yet" }, 503);
+    if (!atLeast(s, app, "member")) return json({ error: "No write access" }, 403);
+    const size = Number(req.headers.get("content-length") || 0);
+    if (size > 100 * 1024 * 1024) return json({ error: "Max 100 MB" }, 413);
+    const id = crypto.randomUUID();
+    const type = req.headers.get("content-type") || "application/octet-stream";
+    await env.BLOBS.put(id, req.body, { httpMetadata: { contentType: type } });
+    await env.DB.prepare("INSERT INTO blobs(id,app,type,size,name,created,by) VALUES(?,?,?,?,?,?,?)").bind(id, app, type, size, url.searchParams.get("name") || "", Date.now(), s.uid).run();
+    return json({ id });
+  }
+  return json({ error: "Not found" }, 404);
+}
+
+async function blob(req, env, id) {
+  if (!env.BLOBS) return new Response("Not found", { status: 404 });
+  const range = req.headers.get("range");
+  const obj = await env.BLOBS.get(id, range ? { range: req.headers } : undefined);
+  if (!obj) return new Response("Not found", { status: 404 });
+  const h = new Headers({ "cache-control": "private, max-age=31536000, immutable", "accept-ranges": "bytes" });
+  obj.writeHttpMetadata(h);
+  if (range && obj.range) {
+    const { offset = 0, length = obj.size - offset } = obj.range;
+    h.set("content-range", `bytes ${offset}-${offset + length - 1}/${obj.size}`);
+    h.set("content-length", String(length));
+    return new Response(obj.body, { status: 206, headers: h });
+  }
+  h.set("content-length", String(obj.size));
+  return new Response(obj.body, { headers: h });
+}
+
+const PUBLIC = /^\/(login(\.html)?|shim\.js|favicon\.ico|fpl\/(logo\.png|dodo-fpl-badge[\w.-]*))$/;
+
+export default {
+  async fetch(req, env, ctx) {
+    const url = new URL(req.url);
+    const p = url.pathname;
+    if (p === "/api/login" && req.method === "POST") return login(req, env);
+    if (p === "/api/logout") return new Response(null, { status: 302, headers: { location: "/login", "set-cookie": `${COOKIE}=; Path=/; Max-Age=0` } });
+    if (PUBLIC.test(p)) return env.ASSETS.fetch(req);
+
+    const s = await session(req, env);
+    if (p.startsWith("/api/")) return api(req, env, url, s);
+    if (p.startsWith("/_blob/")) return s ? blob(req, env, p.slice(7)) : new Response("Sign in", { status: 401 });
+
+    const app = p === "/fpl" || p.startsWith("/fpl/") ? "fpl" : "weom";
+    if (!atLeast(s, app, "view")) return Response.redirect(`${url.origin}/login?next=${encodeURIComponent(p + url.search)}&app=${app}`, 302);
+    if (p === "/fpl") return Response.redirect(url.origin + "/fpl/", 301);
+    return env.ASSETS.fetch(req);
+  },
+
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(syncFpl(env, { putDoc, getDoc }, new Date(event.scheduledTime)));
+  },
+};
