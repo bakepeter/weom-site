@@ -144,6 +144,11 @@ export default {
     if (p === "/api/health") {
       const out = { db: false, blobs: !!env.BLOBS, sync: null };
       try {
+        // Kick a sync if none has run in 10 minutes (cron backstop, safe to hit).
+        const prev = await getDoc(env, "fpl", "_sync/state");
+        if (url.searchParams.has("sync") && (!prev?.lastFull || Date.now() - prev.lastFull > 10 * 60e3)) {
+          try { await syncFpl(env, { putDoc, getDoc }, new Date()); out.kicked = true; } catch (e) { out.kickError = String(e.message || e).slice(0, 200); }
+        }
         const st = await getDoc(env, "fpl", "_sync/state");
         out.db = true;
         if (st) out.sync = { lastFull: st.lastFull ? new Date(st.lastFull).toISOString() : null, live: !!st.wasLive, error: st.error || null };
