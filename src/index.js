@@ -141,6 +141,16 @@ export default {
     const url = new URL(req.url);
     const p = url.pathname;
     if (p === "/api/login" && req.method === "POST") return login(req, env);
+    if (p === "/api/health") {
+      const out = { db: false, blobs: !!env.BLOBS, sync: null };
+      try {
+        const st = await getDoc(env, "fpl", "_sync/state");
+        out.db = true;
+        if (st) out.sync = { lastFull: st.lastFull ? new Date(st.lastFull).toISOString() : null, live: !!st.wasLive, error: st.error || null };
+        out.teams = (await env.DB.prepare("SELECT count(*) n FROM docs WHERE app='fpl' AND parent='teams' AND deleted=0").first()).n;
+      } catch (e) { out.dbError = String(e.message || e).slice(0, 200); }
+      return json(out);
+    }
     if (p === "/api/logout") return new Response(null, { status: 302, headers: { location: "/login", "set-cookie": `${COOKIE}=; Path=/; Max-Age=0` } });
     if (PUBLIC.test(p)) return env.ASSETS.fetch(req);
 
@@ -155,6 +165,6 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(syncFpl(env, { putDoc, getDoc }, new Date(event.scheduledTime)));
+    ctx.waitUntil(syncFpl(env, { putDoc, getDoc }, new Date(event.scheduledTime)).catch((e) => console.error("sync failed", e)));
   },
 };
