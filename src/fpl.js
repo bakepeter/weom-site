@@ -158,9 +158,9 @@ async function listTeams(env) {
 // Weekly-ish transfer tips: each team's weakest starters and affordable,
 // in-form replacements, ranked by FPL's own expected points (ep_next).
 async function tipsSync(env, db, st, now) {
-  st.tipsAt = now; // set first so a failure doesn't retry every minute
   const teams = await listTeams(env);
-  if (!st.picks?.by) return;
+  if (!st.picks?.by) return; // wait for the next full sync to load picks
+  st.tipsAt = now; // set before fetching so a failure doesn't retry every minute
   const b = await fpl("bootstrap-static/");
   const club = new Map(b.teams.map((t) => [t.id, t.short_name]));
   const P = new Map(b.elements.map((e) => [e.id, e]));
