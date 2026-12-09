@@ -152,6 +152,7 @@ export default {
         const st = await getDoc(env, "fpl", "_sync/state");
         out.db = true;
         if (st) out.sync = { lastFull: st.lastFull ? new Date(st.lastFull).toISOString() : null, live: !!st.wasLive, error: st.error || null };
+        out.cronLast = await setting(env, "cron_last");
         out.teams = (await env.DB.prepare("SELECT count(*) n FROM docs WHERE app='fpl' AND parent='teams' AND deleted=0").first()).n;
       } catch (e) { out.dbError = String(e.message || e).slice(0, 200); }
       return json(out);
@@ -170,6 +171,7 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
+    ctx.waitUntil(env.DB.prepare("INSERT OR REPLACE INTO settings(k,v) VALUES('cron_last',?)").bind(new Date().toISOString()).run());
     ctx.waitUntil(syncFpl(env, { putDoc, getDoc }, new Date(event.scheduledTime)).catch((e) => console.error("sync failed", e)));
   },
 };
