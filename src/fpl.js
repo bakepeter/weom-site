@@ -33,6 +33,8 @@ export async function syncFpl(env, { putDoc, getDoc }, when = new Date(), force 
       st.wasLive = false;
     } else if (!st.tipsAt || now - st.tipsAt >= 6 * 60 * 60e3) {
       await tipsSync(env, { putDoc, getDoc }, st, now);
+    } else if (!st.fixAt || now - st.fixAt >= 3 * 60 * 60e3) {
+      await fixturesSync(env, { putDoc, getDoc }, st, now);
     } else return;
     st.error = null;
   } catch (e) {
@@ -199,4 +201,20 @@ async function tipsSync(env, db, st, now) {
     }).filter((x) => x.ins.length || x.out.flag);
   }
   await db.putDoc(env, "fpl", "meta/tips", { gw: nextGw, updated: new Date(now).toISOString(), teams: out }, "cron");
+}
+
+// Upcoming fixtures with FPL's difficulty ratings (FDR), for the Fixtures tab.
+async function fixturesSync(env, db, st, now) {
+  st.fixAt = now; // set first so a failure doesn't retry every minute
+  const b = await fpl("bootstrap-static/");
+  const teams = {};
+  for (const t of b.teams) teams[t.id] = { s: t.short_name, n: t.name };
+  const cur = (b.events.find((e) => e.is_current) || {}).id || 0;
+  const next = (b.events.find((e) => e.is_next) || {}).id || cur + 1;
+  const from = cur && !b.events.find((e) => e.id === cur)?.finished ? cur : next;
+  const gws = b.events.filter((e) => e.id >= from && e.id < from + 8).map((e) => ({ gw: e.id, dl: e.deadline_time }));
+  const all = await fpl("fixtures/");
+  const fx = all.filter((f) => f.event && f.event >= from && f.event < from + 8)
+    .map((f) => [f.event, f.team_h, f.team_a, f.team_h_difficulty, f.team_a_difficulty, f.kickoff_time, f.team_h_score, f.team_a_score, f.finished_provisional ? 1 : 0]);
+  await db.putDoc(env, "fpl", "meta/fixtures", { updated: new Date(now).toISOString(), from, teams, gws, fx }, "cron");
 }
