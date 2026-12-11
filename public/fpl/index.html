@@ -64,7 +64,7 @@ textarea{min-height:260px;line-height:1.5}
 .row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px}
 details>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center;list-style:none}
 details>summary::before{content:"+";font-family:"Alfa Slab One";margin-right:8px}details[open]>summary::before{content:"–"}
-.rules{max-width:70ch}.rules h3{margin:22px 0 8px}.rules li{margin:4px 0}
+.rules{max-width:70ch;overflow-wrap:anywhere}main{overflow-wrap:break-word}.rules h3{margin:22px 0 8px}.rules li{margin:4px 0}
 .empty{padding:28px;text-align:center;border:3px dashed var(--line);border-radius:18px;color:var(--mut)}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:14px;margin-bottom:20px}
 .kpi .v{font-family:"Alfa Slab One";font-size:clamp(28px,4vw,40px);line-height:1}.kpi .l{font-size:14px;color:var(--mut);font-weight:700}
@@ -82,6 +82,12 @@ footer{background:var(--k);color:#fff;text-align:center;padding:28px 16px}footer
 .lhead{padding:0 18px 6px;font-size:13px;font-weight:700;color:var(--mut)}
 .lrow{padding:10px 18px;margin-bottom:10px}.lrow summary{list-style:none;cursor:pointer;font-weight:400}.lrow summary::before{content:none;display:none}.lrow .rk{font-weight:700;text-align:center}.lrow .cv{color:var(--mut);font-size:13px;text-align:right;transition:transform .15s}.lrow[open] .cv{transform:rotate(180deg)}.lrow .who{min-width:0}.lrow summary::-webkit-details-marker{display:none}
 .lrow .who{display:flex;flex-direction:column}.lrow .n{text-align:right}.lrow .tot{font-weight:700}
+.seg{display:inline-flex;border:2px solid var(--line);border-radius:999px;overflow:hidden;margin:0 0 12px}.seg button{font:700 14px "Work Sans",sans-serif;border:0;background:none;color:var(--ink);padding:8px 16px;min-height:40px;cursor:pointer}.seg button.on{background:var(--gold);color:#121614}
+.fdrkey{display:flex;gap:4px;align-items:center;margin:0 0 12px}.fdrkey span[class^=fd]{width:34px;text-align:center;border-radius:6px;font-weight:700;padding:4px 0}.fdrkey .note{margin-left:8px}
+.fdrwrap{padding:8px}.fdr{border-collapse:separate;border-spacing:4px;width:auto}.fdr th,.fdr td{border:0;padding:0;text-align:center;white-space:nowrap}.fdr th{font-size:12px;padding:4px 2px;line-height:1.2}.fdr td.tn,.fdr th.tn{position:sticky;left:0;background:var(--card);text-align:left;font-weight:700;padding-right:6px;z-index:1}
+.fdr td>span{display:block;min-width:72px;padding:9px 4px;border-radius:8px;font-weight:700;font-size:13px}.fdr td.dbl>span{padding:3px 4px;font-size:12px}.fdr td.dbl>span+span{margin-top:3px}.fdr td.fd0{color:var(--mut);background:var(--soft);border-radius:8px;min-width:72px}
+.fd1{background:#14532d;color:#fff}.fd2{background:#4ade80;color:#0b2a17}.fd3{background:#e5e7eb;color:#121614}.fd4{background:#f43f5e;color:#fff}.fd5{background:#7f1d1d;color:#fff}
+.fxday{font-size:13px;font-weight:700;color:var(--mut);margin:12px 0 4px}.fxrow{display:grid;grid-template-columns:1fr 72px 1fr;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--soft)}.fxrow .fh{text-align:right;font-weight:700}.fxrow .fa{font-weight:700}.fxrow .fm{text-align:center;font-variant-numeric:tabular-nums;background:var(--soft);border-radius:8px;padding:4px 0;font-size:14px}
 .lrow.lo{outline:3px solid var(--red);outline-offset:-3px}
 .cmpbox{margin-bottom:18px}.cmpbox select,.card>select[data-cmp]{font:inherit;padding:10px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px;width:100%}.cmpgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}.cmpn{font-size:32px;font-weight:700;margin:6px 0}.picks li.same{opacity:.55}.picks li.dif span{font-weight:700}
 .picks{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:4px}.picks li{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0}
@@ -94,7 +100,7 @@ footer{background:var(--k);color:#fff;text-align:center;padding:28px 16px}footer
 @media(max-width:600px){nav{flex-wrap:wrap;overflow:visible;gap:4px;padding:8px 10px 10px}nav .brand{flex:1 0 100%;margin:0 0 4px;font-size:19px}nav .brand img{height:32px}nav a.t{flex:1 0 auto;justify-content:center;padding:6px 10px;min-height:38px;font-size:14px;background:#ffffff14}}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
 <nav><a class="brand" href="#table"><img src="logo.png" alt="">Dodo FPL</a>
-<a class="t" href="#table" data-v="table">Table</a><a class="t" href="#live" data-v="live">Live</a><a class="t" href="#tips" data-v="tips">Tips</a><a class="t" href="#hotshots" data-v="hotshots">Hot shots</a><a class="t" href="#rules" data-v="rules">Rules</a><a class="t" href="#pot" data-v="pot">The pot</a><a class="t" href="#gear" data-v="gear">Gear</a></nav>
+<a class="t" href="#table" data-v="table">Table</a><a class="t" href="#live" data-v="live">Live</a><a class="t" href="#tips" data-v="tips">Tips</a><a class="t" href="#fixtures" data-v="fixtures">Fixtures</a><a class="t" href="#hotshots" data-v="hotshots">Hot shots</a><a class="t" href="#rules" data-v="rules">Rules</a><a class="t" href="#pot" data-v="pot">The pot</a><a class="t" href="#gear" data-v="gear">Gear</a></nav>
 <header class="hero band"><div class="wrap">
 <div class="txt"><h1 class="big">Dodo</h1><p class="lede" id="lede">Fantasy Premier League, Dodo rules. Lowest score each gameweek takes the hot shot.</p><div class="btns" style="margin-top:18px"><a class="btn" href="#live">Live points</a><a class="btn w" href="https://fantasy.premierleague.com/leagues/100320/standings/c">FPL league ↗</a></div></div>
 <img class="crest" src="logo.png" alt="Dodo FPL badge">
@@ -110,13 +116,13 @@ footer{background:var(--k);color:#fff;text-align:center;padding:28px 16px}footer
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('show'),2600)};
-const S={brand:[],gear:[],teams:[],meta:null,rules:null,shots:[],pays:[],loaded:false,err:null,canEdit:false,canWrite:null,me:null,season:null,assets:null};
+const S={liveSort:(()=>{try{return localStorage.getItem('dodo-liveSort')}catch(e){return null}})()||'total',brand:[],gear:[],teams:[],meta:null,rules:null,shots:[],pays:[],loaded:false,err:null,canEdit:false,canWrite:null,me:null,season:null,assets:null};
 let db=null,user=null;
 const fmtDT=iso=>{try{return new Date(iso).toLocaleString([],{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}catch(e){return ''}};
 const fmtD=s=>{if(!s)return'';const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'})};
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const money=n=>'$'+Number(n||0).toLocaleString();
-const view=()=>{const h=location.hash.slice(1);return['table','live','tips','hotshots','rules','pot','gear'].includes(h)?h:'table'};
+const view=()=>{const h=location.hash.slice(1);return['table','live','tips','fixtures','hotshots','rules','pot','gear'].includes(h)?h:'table'};
 const first=n=>String(n||'').split(' ')[0];
 
 // --- derived ---
@@ -141,7 +147,8 @@ function hero(){
 function vLive(){
   const L=S.live;
   if(!L)return `<section class="band"><div class="wrap"><div class="empty">${S.loaded?'Live scores show up after the next sync.':'Loading…'}</div></div></section>`;
-  const rows=Object.entries(L.teams||{}).map(([e,t])=>Object.assign({entry:Number(e)},t)).sort((a,b)=>b.net-a.net||b.total-a.total);
+  const byGw=S.liveSort==='gw';
+  const rows=Object.entries(L.teams||{}).map(([e,t])=>Object.assign({entry:Number(e)},t)).sort((a,b)=>byGw?(b.net-a.net||b.total-a.total):(b.total-a.total||b.net-a.net));
   const lo=rows.length?Math.min(...rows.map(r=>r.gross)):null;
   const when=L.updated?new Date(L.updated).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):'';
   const head=L.live?`<span style="background:var(--red);color:#fff;font-weight:700;padding:2px 8px;border-radius:999px">LIVE</span> GW${esc(L.gw)} · updated ${esc(when)}, refreshes every minute`:`GW${esc(L.gw)} · final as of ${esc(when)}`;
@@ -149,11 +156,47 @@ function vLive(){
     const li=p=>`<li><span>${esc(p[0])}${p[2]===2?' (C)':p[2]===3?' (TC)':''}${p[3]>0?'':' <span class="note">yet to play</span>'}</span><b>${esc(p[1]*(p[2]||1))}</b></li>`;
     return `<ul class="picks">${xi.map(li).join('')}</ul>${bench.length?`<div class="note" style="margin-top:6px">Bench: ${bench.map(p=>esc(p[0])+' '+esc(p[1])).join(', ')}</div>`:''}`};
   const body=rows.map((t,i)=>`<details class="card lrow${t.gross===lo?' lo':''}"><summary><span class="rk">${i+1}</span><span class="who"><span class="tm">${esc(t.team)}</span><span class="mg">${esc(t.player)}${t.cap?' · C '+esc(t.cap):''} · ${esc(t.played)}/11 played</span></span><span class="n"><b>${esc(t.net)}</b>${t.hits?`<span class="note"> (-${esc(t.hits)})</span>`:''}</span><span class="n tot">${esc(t.total)}</span><span class="cv" aria-hidden="true">▾</span></summary>${wrank(t.entry)}${pk(t)}</details>`).join('');
-  return `<section class="band"><div class="wrap"><div class="sec"><h2>Live points</h2><span class="note">${head}</span></div>
-  ${vCompare(rows)}
+  return `<section class="band"><div class="wrap"><div class="sec"><h2>Live table</h2><span class="note">${head}</span></div>
+  <div class="seg" role="group" aria-label="Sort"><button data-ls="total" class="${byGw?'':'on'}">Overall</button><button data-ls="gw" class="${byGw?'on':''}">This GW</button></div>
   <div class="lhead"><span>#</span><span>Team</span><span class="n">GW</span><span class="n">Total</span><span></span></div>${body}
-  <p class="note" style="margin-top:12px">Red = lowest gross score right now (hot shot zone). Tap a team for its players and world rank. Auto-subs apply after the gameweek.</p></div></section>`;
+  <p class="note" style="margin-top:12px">Red = lowest gross score right now (hot shot zone). Tap a team for its players and world rank. Auto-subs apply after the gameweek.</p>
+  ${vScorers(rows,L)}
+  ${vCompare(rows)}</div></section>`;
 }
+function vScorers(rows,L){
+  const m=new Map();
+  rows.forEach(t=>t.picks.forEach(p=>{if(p[2]===0)return;const x=m.get(p[0])||{n:p[0],pts:p[1],mins:p[3],own:[],cap:0};x.own.push(first(t.player));if(p[2]>=2)x.cap++;m.set(p[0],x)}));
+  const list=[...m.values()].filter(x=>x.pts>0).sort((a,b)=>b.pts-a.pts||b.own.length-a.own.length).slice(0,12);
+  if(!list.length)return `<div class="card" style="margin:18px 0"><h3>Who's scoring</h3><p class="note" style="margin:6px 0 0">No points yet this gameweek.</p></div>`;
+  return `<div class="card" style="margin:18px 0"><div class="sec" style="margin-bottom:8px"><h3>Who's scoring</h3><span class="note">Players in Dodo starting XIs, GW${esc(L.gw)}</span></div>
+  <ul class="picks">${list.map(x=>`<li><span><b>${esc(x.n)}</b> <span class="note">${esc(x.own.join(', '))}${x.cap?' · '+esc(x.cap)+' captain'+(x.cap>1?'s':''):''}</span></span><b>${esc(x.pts)}</b></li>`).join('')}</ul></div>`;
+}
+function vFix(){
+  const F=S.fix;
+  if(!F)return `<section class="band"><div class="wrap"><div class="empty">${S.loaded?'Fixtures load with the next sync (within a few minutes).':'Loading…'}</div></div></section>`;
+  const mode=S.fixMode||'fdr',sortE=S.fixSort==='easy';
+  const T=F.teams,ids=Object.keys(T).map(Number),gws=F.gws||[];
+  const by={};for(const f of F.fx){const[gw,h,a,hd,ad]=f;(by[h+':'+gw]||=[]).push({o:a,home:1,d:hd});(by[a+':'+gw]||=[]).push({o:h,home:0,d:ad})}
+  const dd=d=>{try{return new Date(d).toLocaleDateString([],{month:'short',day:'numeric'})}catch(e){return''}};
+  const seg=`<div class="seg" role="group" aria-label="View"><button data-fm="fdr" class="${mode==='fdr'?'on':''}">Difficulty</button><button data-fm="list" class="${mode==='list'?'on':''}">Fixtures</button></div>`;
+  let body;
+  if(mode==='list'){
+    body=gws.map(g=>{const list=F.fx.filter(f=>f[0]===g.gw).sort((a,b)=>String(a[5]).localeCompare(String(b[5])));let day='';
+      return `<div class="card" style="margin-bottom:14px"><div class="sec" style="margin-bottom:6px"><h3>GW${esc(g.gw)}</h3><span class="note">Deadline ${esc(fmtDT(g.dl))}</span></div>${list.map(f=>{const d=f[5]?new Date(f[5]).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'}):'TBC';const hd=d!==day?(day=d,`<div class="fxday">${esc(d)}</div>`):'';const sc=f[6]!=null&&f[7]!=null;
+        return `${hd}<div class="fxrow"><span class="fh">${esc(T[f[1]]?.n)}</span><span class="fm">${sc?esc(f[6])+' – '+esc(f[7]):f[5]?esc(new Date(f[5]).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})):'TBC'}</span><span class="fa">${esc(T[f[2]]?.n)}</span></div>`}).join('')}</div>`}).join('');
+  }else{
+    const N=Math.min(gws.length,6),cols=gws.slice(0,N);
+    const score=id=>cols.reduce((s,g)=>{const c=by[id+':'+g.gw];return s+(c?c.reduce((x,y)=>x+y.d,0)/c.length:3.5)},0);
+    const order=ids.sort((a,b)=>sortE?score(a)-score(b):T[a].n.localeCompare(T[b].n));
+    body=`<div class="seg" role="group" aria-label="Sort" style="margin-left:8px"><button data-fs="az" class="${sortE?'':'on'}">A–Z</button><button data-fs="easy" class="${sortE?'on':''}">Easiest run</button></div>
+    <div class="fdrkey"><span class="fd1">1</span><span class="fd2">2</span><span class="fd3">3</span><span class="fd4">4</span><span class="fd5">5</span><span class="note">Easy → Hard</span></div>
+    <div class="card scroll fdrwrap"><table class="fdr"><thead><tr><th class="tn">Team</th>${cols.map(g=>`<th>GW${esc(g.gw)}<br><span class="note">${esc(dd(g.dl))}</span></th>`).join('')}</tr></thead><tbody>
+    ${order.map(id=>`<tr><td class="tn">${esc(T[id].s)}</td>${cols.map(g=>{const c=by[id+':'+g.gw];if(!c)return '<td class="fd0">–</td>';return `<td class="${c.length>1?'dbl':''}">${c.map(x=>`<span class="fd${x.d}">${esc(T[x.o]?.s)} ${x.home?'(H)':'(A)'}</span>`).join('')}</td>`}).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="note" style="margin-top:10px">FPL's own difficulty ratings. Easiest run = lowest total difficulty over these ${N} gameweeks. Two boxes = double gameweek; – = blank.</p>`;
+  }
+  return `<section class="band"><div class="wrap"><div class="sec"><h2>Fixtures</h2><span class="note">Next ${esc(gws.length)} gameweeks</span></div>${seg}${body}</div></section>`;
+}
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-fm],[data-fs]');if(!b)return;if(b.dataset.fm)S.fixMode=b.dataset.fm;if(b.dataset.fs)S.fixSort=b.dataset.fs;render()});
 function vTips(){
   const T=S.tips;
   if(!T)return `<section class="band"><div class="wrap"><div class="empty">${S.loaded?'Tips appear after the next sync.':'Loading…'}</div></div></section>`;
@@ -165,10 +208,11 @@ function vTips(){
   const m=v=>'£'+Number(v).toFixed(1)+'m';
   const cards=list.map(x=>`<div class="card"><div class="note">Consider moving on</div><h3 style="margin:4px 0">${esc(x.out.n)} <span class="note">${esc(x.out.club||'')} · ${esc(m(x.out.cost))} · xP ${esc(x.out.ep)}</span></h3>${x.out.flag?`<p class="note" style="color:var(--red);margin:0 0 8px">Flagged${x.out.news?': '+esc(x.out.news):''}</p>`:''}
     ${x.ins.length?`<ul class="picks">${x.ins.map(c=>`<li><span>${esc(c.n)} <span class="note">${esc(c.club||'')} · ${esc(m(c.cost))} · form ${esc(c.form)}</span></span><b>xP ${esc(c.ep)}</b></li>`).join('')}</ul>`:'<p class="note">No affordable upgrade found.</p>'}</div>`).join('');
-  return `<section class="band"><div class="wrap"><div class="sec"><h2>Transfer tips${T.gw?' for GW'+esc(T.gw):''}</h2><span class="note">Updated ${esc(when)}. xP = FPL's expected points next gameweek. Budget = player price + bank; 3-per-club rule applied.</span></div>
+  return `<section class="band"><div class="wrap"><div class="sec"><h2>Transfer tips${T.gw?' for GW'+esc(T.gw):''}</h2><span class="note">Updated ${esc(when)}</span></div>
+  <p style="margin:0 0 14px;max-width:60ch">Optional transfer ideas. Pick a team: we flag its three weakest starters for next gameweek and suggest affordable swaps FPL expects to score more. Use them or ignore them.</p>
   <div class="card" style="margin-bottom:18px"><select data-cmp="A" aria-label="Team">${teams.map(x=>`<option value="${x.entry}"${String(x.entry)===a?' selected':''}>${esc(x.team)} (${esc(x.player)})</option>`).join('')}</select></div>
   ${list.length?`<div class="cmpgrid">${cards}</div>`:`<div class="empty">${esc(t.team)} looks set. No clear upgrades this week.</div>`}
-  <p class="note" style="margin-top:12px">Based on each team's latest confirmed squad. Prices are current FPL prices, so selling prices may differ slightly.</p></div></section>`;
+  <p class="note" style="margin-top:12px">xP = FPL's expected points next gameweek. Budget = player price + money in the bank, max 3 per club. Based on each team's latest confirmed squad. Prices are current FPL prices, so selling prices may differ slightly.</p></div></section>`;
 }
 function vCompare(rows){
   if(rows.length<2)return '';
@@ -188,6 +232,7 @@ function vCompare(rows){
    <p style="margin:10px 0"><b>Differentials:</b> ${esc(A.team)} ${da>=0?'+':''}${esc(da)} vs ${esc(B.team)} ${db_>=0?'+':''}${esc(db_)} · gap ${esc(A.net-B.net)}</p>
    <div class="cmpgrid">${col(A,sb)}${col(B,sa)}</div></div>`;
 }
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-ls]');if(!b)return;S.liveSort=b.dataset.ls;try{localStorage.setItem('dodo-liveSort',S.liveSort)}catch(_){}render()});
 document.addEventListener('change',e=>{const k=e.target.dataset?.cmp;if(!k)return;if(k==='A'){S.cmpA=e.target.value;try{localStorage.setItem('dodo-cmpA',e.target.value)}catch(_){}}else S.cmpB=e.target.value;render()});
 function vTable(){
   if(!S.teams.length)return `<section class="band"><div class="wrap"><div class="empty">${S.loaded?'No standings yet. They sync after each gameweek.':'Loading the table…'}</div></div></section>`;
@@ -209,7 +254,7 @@ function vTable(){
 function vShots(){
   const se=curSeason(),L=lows();
   const done=new Set(S.shots.filter(s=>s.season===se).map(s=>s.gw+':'+s.entry));
-  const owed=[];L.forEach(l=>l.losers.forEach(t=>{if(!done.has(l.gw+':'+t.entry))owed.push(`GW${l.gw} · ${t.player}`)}));
+  const owed=[],dueNow=[],cur=S.meta?.gw||0;L.forEach(l=>{if(l.gw>cur)return;l.losers.forEach(t=>{if(!done.has(l.gw+':'+t.entry))(l.gw===cur?dueNow:owed).push(`GW${l.gw} · ${t.player} (${l.lo})`)})});
   const seasons=[...new Set(S.shots.map(s=>s.season).filter(Boolean))].sort().reverse();
   const card=s=>{const t=S.teams.find(x=>x.entry===s.entry);const who=t?t.player:(s.who||'Unknown');
     const media=s.asset?`<video controls preload="metadata" playsinline src="/_blob/${esc(s.asset)}"></video>`:(/^https:\/\//.test(s.url||'')?`<a class="btn w" href="${esc(s.url)}">Watch video ↗</a>`:'<div class="empty small" style="padding:18px">Video not uploaded yet</div>');
@@ -224,11 +269,13 @@ function vShots(){
   <label>Caption<input name="caption" maxlength="200" placeholder="Down in one, no chaser"></label>
   <div class="btns"><button class="btn" type="submit">Post it</button><span class="note" id="upMsg"></span></div></form></details>`;
   return `<section class="band"><div class="wrap"><div class="sec"><h2>Hot shot wall</h2><span class="note">Lowest score each gameweek. Video or it didn't happen.</span></div>
-  ${owed.length?`<div class="card" style="margin-bottom:8px"><h3 style="margin-bottom:10px">Still owed this season</h3><div class="owed">${owed.map(o=>`<span>${esc(o)}</span>`).join('')}</div></div>`:''}
+  ${dueNow.length||owed.length?`<div class="card" style="margin-bottom:8px">${dueNow.length?`<h3 style="margin-bottom:10px">Due before the GW${esc(cur+1)} deadline</h3><div class="owed">${dueNow.map(o=>`<span>${esc(o)}</span>`).join('')}</div>`:''}${owed.length?`<h3 style="margin:${dueNow.length?'16px':'0'} 0 10px">Overdue</h3><div class="owed">${owed.map(o=>`<span>${esc(o)}</span>`).join('')}</div>`:''}
+  <p class="note" style="margin:12px 0 0">Lowest gross FPL score each gameweek (from FPL), checked against the videos posted below with that gameweek. Took it already? Post the video and pick the gameweek.</p></div>`:''}
   ${form}${wall}</div></section>`;
 }
 
-function mdish(txt){const out=[];let list=false;for(const raw of String(txt).split('\n')){const l=raw.trim();if(/^[-*•]\s+/.test(l)){if(!list){out.push('<ul>');list=true}out.push('<li>'+esc(l.replace(/^[-*•]\s+/,''))+'</li>');continue}if(list){out.push('</ul>');list=false}if(!l)continue;if(/^#+\s/.test(l))out.push('<h3>'+esc(l.replace(/^#+\s/,''))+'</h3>');else out.push('<p>'+esc(l)+'</p>')}if(list)out.push('</ul>');return out.join('')}
+const lnk=h=>h.replace(/\b((?:https?:\/\/)?(?:docs\.google\.com|[\w-]+\.[\w.-]+)\/[^\s<]*)/g,u=>`<a href="${/^https?:/.test(u)?u:'https://'+u}" target="_blank" rel="noopener">${/docs\.google/.test(u)?'Open the doc ↗':'Link ↗'}</a>`);
+function mdish(txt){const out=[];let list=false;for(const raw of String(txt).split('\n')){const l=raw.trim();if(/^[-*•]\s+/.test(l)){if(!list){out.push('<ul>');list=true}out.push('<li>'+lnk(esc(l.replace(/^[-*•]\s+/,'')))+'</li>');continue}if(list){out.push('</ul>');list=false}if(!l)continue;if(/^#+\s/.test(l))out.push('<h3>'+esc(l.replace(/^#+\s/,''))+'</h3>');else out.push('<p>'+lnk(esc(l))+'</p>')}if(list)out.push('</ul>');return out.join('')}
 function vRules(){
   const r=S.rules;const body=r?.text?`<div class="rules">${mdish(r.text)}</div>${r.updated?`<p class="note">Updated ${esc(fmtD(r.updated))}</p>`:''}`:`<div class="empty">${S.loaded?'Rules not posted yet.':'Loading…'}</div>`;
   const ed=S.canEdit?`<details class="card" style="margin-top:18px"><summary>Edit rules</summary><form id="rulesF"><label>Rules (# heading, - bullet)<textarea name="text">${esc(r?.text||'')}</textarea></label><div class="btns"><button class="btn" type="submit">Save rules</button></div></form></details>`:'';
@@ -246,7 +293,7 @@ function vPot(){
   const tr=rows.map(r=>{const p=r.p||{};return `<tr><td class="tm">${esc(r.name)}</td><td class="${p.paid?'paid':'unpaid'}">${p.paid?'Paid':'Not confirmed'}</td><td class="n">${p.paid?esc(money(p.amount||buy)):esc(money(buy))}</td><td>${esc(fmtD(p.date))}</td><td>${esc(p.method||'')}</td><td class="small">${esc(p.note||'')}</td>${S.canEdit?`<td><button class="btn s ${p.paid?'w':''}" data-pay="${esc(r.entry)}">${p.paid?'Undo':'Mark paid'}</button></td>`:''}</tr>`}).join('');
   return `<section class="band"><div class="wrap"><div class="sec"><h2>The pot</h2><div class="btns"><label style="display:flex;align-items:center;gap:8px">Season<select id="potS" style="width:auto">${seasons.map(s=>`<option ${s===se?'selected':''}>${esc(s)}</option>`).join('')}</select></label></div></div>
   <div class="kpis"><div class="card kpi"><div class="v">${esc(money(coll))}</div><div class="l">Collected of ${esc(money(exp))}</div><div class="bar"><i style="width:${exp?Math.min(100,coll/exp*100):0}%"></i></div></div><div class="card kpi"><div class="v">${paidN}/${rows.length}</div><div class="l">Paid up</div></div><div class="card kpi"><div class="v">${esc(money(buy))}</div><div class="l">Buy-in · Treasurer ${esc(S.meta?.treasurer||'Tucker')}</div></div></div>
-  <div class="card scroll"><table class="stack"><thead><tr><th>Member</th><th>Status</th><th class="n">Amount</th><th>Paid on</th><th>How</th><th>Note</th>${S.canEdit?'<th></th>':''}</tr></thead><tbody>${tr}</tbody></table></div>
+  <p class="note" style="margin:0 0 10px">Paid status is set here by the treasurer.</p><div class="card scroll"><table class="stack"><thead><tr><th>Member</th><th>Status</th><th class="n">Amount</th><th>Paid on</th><th>How</th><th>Note</th>${S.canEdit?'<th></th>':''}</tr></thead><tbody>${tr}</tbody></table></div>
   ${S.canEdit?`<details class="card" style="margin-top:18px"><summary>Set buy-in for ${esc(se)}</summary><form id="buyF"><div class="row2"><label>Buy-in ($)<input name="buy" type="number" min="0" step="1" value="${buy||''}"></label><label>Treasurer<input name="tr" value="${esc(S.meta?.treasurer||'Tucker Severson')}"></label></div><div class="btns"><button class="btn" type="submit">Save</button></div></form></details>`:''}
   </div></section>`;
 }
@@ -265,7 +312,7 @@ function render(){
   $('.hero').style.display=v==='table'?'':'none';hero();
   const open=[...document.querySelectorAll('#app details[open]')].map(d=>d.querySelector('summary').textContent);
   if(S.err&&!S.teams.length){$('#app').innerHTML=`<section class="band"><div class="wrap"><div class="empty">${esc(S.err)}</div></div></section>`;return}
-  $('#app').innerHTML=v==='live'?vLive():v==='tips'?vTips():v==='hotshots'?vShots():v==='rules'?vRules():v==='pot'?vPot():v==='gear'?vGear():vTable();
+  $('#app').innerHTML=v==='live'?vLive():v==='tips'?vTips():v==='fixtures'?vFix():v==='hotshots'?vShots():v==='rules'?vRules():v==='pot'?vPot():v==='gear'?vGear():vTable();
   document.querySelectorAll('#app details').forEach(d=>{if(open.includes(d.querySelector('summary').textContent))d.open=true});
 }
 window.addEventListener('hashchange',()=>{render();scrollTo(0,0)});
@@ -308,6 +355,7 @@ render();
   const fail=err=>{S.err='Could not load: '+(err?.message||'error');render()};
   db.collection('teams').onSnapshot(s=>{S.teams=s.docs.map(d=>d.data());done()},fail);
   db.doc('meta/league').onSnapshot(s=>{S.meta=s.exists?s.data():null;render()},fail);
+  db.doc('meta/fixtures').onSnapshot(s=>{S.fix=s.exists?s.data():null;render()},fail);
   db.doc('meta/tips').onSnapshot(s=>{S.tips=s.exists?s.data():null;render()},fail);
   db.doc('meta/live').onSnapshot(s=>{S.live=s.exists?s.data():null;render()},fail);
   db.doc('meta/rules').onSnapshot(s=>{S.rules=s.exists?s.data():null;render()},fail);
