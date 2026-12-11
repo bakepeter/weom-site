@@ -53,7 +53,8 @@
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || "Save failed");
-    ver.set(path, Math.max(ver.get(path) || 0, j.u || 0));
+    // One below the server stamp, so the next pull brings back any fields the server set.
+    ver.set(path, Math.max(ver.get(path) || 0, (j.u || 1) - 1));
     if (data === null) docs.delete(path); else docs.set(path, structuredClone(data));
     fire([path]);
     pull().catch(() => {});

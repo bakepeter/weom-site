@@ -33,5 +33,5 @@ if(app==='fpl'){document.body.className='fpl';ttl.textContent='Dodo FPL';logo.sr
 f.onsubmit=async e=>{e.preventDefault();err.textContent='';const d=Object.fromEntries(new FormData(f));
  const r=await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(d)});
  if(!r.ok){err.textContent='That code didn\'t work.';return}
- const next=q.get('next');location.href=next&&next.startsWith('/')&&!next.startsWith('//')?next:(app==='fpl'?'/fpl/':'/')};
+ const next=q.get('next');location.href=(next&&next.startsWith('/')&&!next.startsWith('//')?next:(app==='fpl'?'/fpl/':'/'))+location.hash};
 </script></body></html>

@@ -48,7 +48,12 @@ function canWrite(s, app, path) {
   if (atLeast(s, app, "admin")) return true;
   if (!atLeast(s, app, "member")) return false;
   if (app === "weom") return true;
-  if (app === "fpl") return /^hotshots\/[\w-]+$/.test(path);
+  if (app === "fpl") {
+    if (/^hotshots\/[\w-]+$/.test(path)) return true;
+    const v = path.match(/^hotshots\/[\w-]+\/votes\/([\w-]+)$/);
+    if (v) return v[1] === s.uid; // your own rating only
+    return /^hotshots\/[\w-]+\/comments\/[\w-]+$/.test(path); // ownership checked on write
+  }
   return false;
 }
 
@@ -117,11 +122,29 @@ async function api(req, env, url, s, ctx) {
     const data = req.method === "DELETE" ? null : await req.json();
     if (data !== null && (typeof data !== "object" || JSON.stringify(data).length > 200_000)) return json({ error: "Bad data" }, 400);
     const isNewShot = app === "fpl" && data && /^hotshots\/[\w-]+$/.test(path) && !(await getDoc(env, app, path));
+    let newComment = null;
+    if (app === "fpl" && /^hotshots\/[\w-]+\/votes\/[\w-]+$/.test(path) && data && !(Number.isInteger(data.v) && data.v >= 1 && data.v <= 5)) return json({ error: "Rate 1 to 5" }, 400);
+    if (app === "fpl" && /^hotshots\/[\w-]+\/comments\/[\w-]+$/.test(path)) {
+      const prev = await getDoc(env, app, path);
+      if (prev && prev.uid !== s.uid && !atLeast(s, app, "admin")) return json({ error: "Not your comment" }, 403);
+      if (data) {
+        const t = String(data.t || "").trim().slice(0, 500);
+        if (!t) return json({ error: "Empty comment" }, 400);
+        Object.assign(data, { t, uid: prev?.uid || s.uid, name: prev?.name || s.name || "Someone", at: prev?.at || Date.now() });
+        for (const k of Object.keys(data)) if (!["t", "uid", "name", "at"].includes(k)) delete data[k];
+        if (!prev) newComment = data;
+      }
+    }
     const u = await putDoc(env, app, path, data, s.uid);
+    if (newComment && ctx) ctx.waitUntil((async () => {
+      const shotId = path.split("/")[1], shot = await getDoc(env, app, "hotshots/" + shotId);
+      if (!shot?.by || shot.by === s.uid) return;
+      await push.deliver(env, "fpl", [{ kind: "comments", title: `${newComment.name.split(" ")[0]} commented on your hot shot`, body: newComment.t.slice(0, 140), url: "/fpl/#hotshots/" + shotId, tag: "c-" + shotId }], { onlyUid: shot.by });
+    })().catch((e) => console.error("push", e)));
     if (isNewShot && ctx) ctx.waitUntil(push.deliver(env, "fpl", [{
       kind: "hotshots", title: "New hot shot 🎥",
       body: `${data.who || "Someone"} posted the GW${data.gw || "?"} hot shot.${data.caption ? " " + String(data.caption).slice(0, 100) : ""}`,
-      url: "/fpl/#hotshots", tag: "shot-" + path.split("/")[1],
+      url: "/fpl/#hotshots/" + path.split("/")[1], tag: "shot-" + path.split("/")[1],
     }], { exceptUid: s.uid }).catch((e) => console.error("push", e)));
     return json({ ok: true, u });
   }
