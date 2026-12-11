@@ -3,6 +3,7 @@
 // serves a tiny document store (D1) that mimics the Claude artifact db API,
 // stores hot shot videos (R2), and syncs FPL on a cron.
 import { syncFpl } from "./fpl.js";
+import * as push from "./push.js";
 
 const APPS = ["weom", "fpl"];
 const COOKIE = "weom_s";
@@ -79,12 +80,29 @@ export async function getDoc(env, app, path) {
   return r ? JSON.parse(r.data) : null;
 }
 
-async function api(req, env, url, s) {
+async function api(req, env, url, s, ctx) {
   const [, , app, op] = url.pathname.split("/"); // /api/:app/:op
   if (!APPS.includes(app)) return json({ error: "Unknown app" }, 404);
   if (!atLeast(s, app, "view")) return json({ error: "Sign in" }, 401);
 
   if (op === "me") return json({ uid: s.uid, name: s.name, role: role(s, app) });
+
+  // Push alerts (Dodo FPL app). Anyone signed in may opt in.
+  if (op === "push" && app === "fpl") {
+    const body = req.method === "GET" ? null : await req.json().catch(() => ({}));
+    if (req.method === "GET") {
+      const ep = url.searchParams.get("endpoint");
+      return json({ key: await push.publicKey(env), prefs: ep ? await push.prefsFor(env, ep) : null });
+    }
+    if (req.method === "DELETE") { await push.unsubscribe(env, body?.endpoint); return json({ ok: true }); }
+    if (req.method === "POST" && body?.test) {
+      const left = await push.deliver(env, app, [{ kind: "test", title: "Dodo FPL", body: "Alerts are on. Ridicule terribilis.", url: "/fpl/", tag: "test" }], { onlyUid: s.uid, budget: 10 });
+      return json({ ok: true, left: left.length });
+    }
+    if (req.method === "POST") {
+      try { return json({ ok: true, prefs: await push.subscribe(env, app, s, body) }); } catch (e) { return json({ error: String(e.message || e) }, 400); }
+    }
+  }
 
   if (op === "changes") {
     const since = Number(url.searchParams.get("since") || 0);
@@ -98,7 +116,14 @@ async function api(req, env, url, s) {
     if (!canWrite(s, app, path)) return json({ error: "No write access" }, 403);
     const data = req.method === "DELETE" ? null : await req.json();
     if (data !== null && (typeof data !== "object" || JSON.stringify(data).length > 200_000)) return json({ error: "Bad data" }, 400);
-    return json({ ok: true, u: await putDoc(env, app, path, data, s.uid) });
+    const isNewShot = app === "fpl" && data && /^hotshots\/[\w-]+$/.test(path) && !(await getDoc(env, app, path));
+    const u = await putDoc(env, app, path, data, s.uid);
+    if (isNewShot && ctx) ctx.waitUntil(push.deliver(env, "fpl", [{
+      kind: "hotshots", title: "New hot shot 🎥",
+      body: `${data.who || "Someone"} posted the GW${data.gw || "?"} hot shot.${data.caption ? " " + String(data.caption).slice(0, 100) : ""}`,
+      url: "/fpl/#hotshots", tag: "shot-" + path.split("/")[1],
+    }], { exceptUid: s.uid }).catch((e) => console.error("push", e)));
+    return json({ ok: true, u });
   }
 
   if (op === "blob" && req.method === "POST") {
@@ -134,7 +159,7 @@ async function blob(req, env, id) {
   return new Response(obj.body, { headers: h });
 }
 
-const PUBLIC = /^\/(login(\.html)?|shim\.js|favicon\.ico|fpl\/(logo\.png|dodo-fpl-badge[\w.-]*))$/;
+const PUBLIC = /^\/(login(\.html)?|shim\.js|favicon\.ico|fpl\/(logo\.png|dodo-fpl-badge[\w.-]*|manifest\.webmanifest|sw\.js|app\.js|icon-[\w-]+\.png|apple-touch-icon\.png))$/;
 
 export default {
   async fetch(req, env, ctx) {
@@ -159,19 +184,50 @@ export default {
     }
     if (p === "/api/logout") return new Response(null, { status: 302, headers: { location: "/login", "set-cookie": `${COOKIE}=; Path=/; Max-Age=0` } });
     if (PUBLIC.test(p)) return env.ASSETS.fetch(req);
+    // Login inside the app's scope, so the home-screen app never leaves full screen.
+    if (p === "/fpl/login") return env.ASSETS.fetch(new Request(new URL("/login", url), req));
 
     const s = await session(req, env);
-    if (p.startsWith("/api/")) return api(req, env, url, s);
+    if (p.startsWith("/api/")) return api(req, env, url, s, ctx);
     if (p.startsWith("/_blob/")) return s ? blob(req, env, p.slice(7)) : new Response("Sign in", { status: 401 });
 
     const app = p === "/fpl" || p.startsWith("/fpl/") ? "fpl" : "weom";
-    if (!atLeast(s, app, "view")) return Response.redirect(`${url.origin}/login?next=${encodeURIComponent(p + url.search)}&app=${app}`, 302);
+    if (!atLeast(s, app, "view")) return Response.redirect(`${url.origin}${app === "fpl" ? "/fpl/login" : "/login"}?next=${encodeURIComponent(p + url.search)}&app=${app}`, 302);
     if (p === "/fpl") return Response.redirect(url.origin + "/fpl/", 301);
     return env.ASSETS.fetch(req);
   },
 
   async scheduled(event, env, ctx) {
     ctx.waitUntil(env.DB.prepare("INSERT OR REPLACE INTO settings(k,v) VALUES('cron_last',?)").bind(new Date().toISOString()).run());
-    ctx.waitUntil(syncFpl(env, { putDoc, getDoc }, new Date(event.scheduledTime)).catch((e) => console.error("sync failed", e)));
+    ctx.waitUntil(cron(env, new Date(event.scheduledTime)).catch((e) => console.error("cron failed", e)));
   },
 };
+
+// Each minute: send queued alerts (and skip the sync that minute), else sync FPL,
+// then queue deadline reminders and gameweek results for the next minute.
+async function cron(env, when) {
+  if (await push.flushQueue(env).catch((e) => (console.error("push", e), false))) return;
+  const before = await getDoc(env, "fpl", "meta/league");
+  await syncFpl(env, { putDoc, getDoc }, when);
+  const m = await getDoc(env, "fpl", "meta/league");
+  if (!m) return;
+  const msgs = [];
+  const now = when.getTime(), dl = Date.parse(m.nextDeadline || "");
+  const gwN = m.nextGw || (m.gw || 0) + 1;
+  if (dl > now) {
+    const left = dl - now;
+    if (left <= 2 * 3600e3 && await push.once(env, `dl2:${m.nextDeadline}`)) msgs.push({ kind: "deadline", title: `GW${gwN} deadline in ${Math.max(1, Math.round(left / 60e3))} min`, body: "Last call. Set your team and captain.", url: "/fpl/", tag: "deadline" });
+    else if (left > 3 * 3600e3 && left <= 24 * 3600e3 && await push.once(env, `dl24:${m.nextDeadline}`)) msgs.push({ kind: "deadline", title: `GW${gwN} deadline tomorrow`, body: "About 24 hours to make transfers. Check the Tips tab.", url: "/fpl/#tips", tag: "deadline" });
+  }
+  if (before && m.gw > (before.gw || 0) && await push.once(env, `gw:${m.season || ""}:${m.gw}`)) {
+    const teams = (await env.DB.prepare("SELECT data FROM docs WHERE app='fpl' AND parent='teams' AND deleted=0").all()).results.map((r) => JSON.parse(r.data));
+    const g = m.gw - 1, gross = (t) => (t.pts?.[g] == null ? null : t.pts[g] + (t.hits?.[g] || 0));
+    const v = teams.filter((t) => gross(t) != null);
+    if (v.length) {
+      const lo = Math.min(...v.map(gross)), hi = Math.max(...v.map(gross));
+      const names = (xs) => xs.map((t) => t.player).join(" & ");
+      msgs.push({ kind: "results", title: `GW${m.gw} is final`, body: `Hot shot: ${names(v.filter((t) => gross(t) === lo))} (${lo}). Top score: ${names(v.filter((t) => gross(t) === hi))} (${hi}).`, url: "/fpl/#hotshots", tag: "gw" + m.gw });
+    }
+  }
+  if (msgs.length) await push.enqueue(env, msgs.map((x) => ({ ...x, app: "fpl", ttl: 3 * 3600 })));
+}

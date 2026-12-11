@@ -28,8 +28,8 @@ button{font:700 17px "Work Sans",sans-serif;min-height:48px;border:3px solid var
   </form>
 </div>
 <script>
-const q=new URLSearchParams(location.search),app=q.get('app')||((q.get('next')||'').startsWith('/fpl')?'fpl':'weom');
-if(app==='fpl'){document.body.className='fpl';ttl.textContent='Dodo FPL';logo.src='/fpl/logo.png'}else{logo.src='/fpl/logo.png';logo.style.display='none'}
+const q=new URLSearchParams(location.search),app=q.get('app')||(location.pathname.startsWith('/fpl')||(q.get('next')||'').startsWith('/fpl')?'fpl':'weom');
+if(app==='fpl'){document.body.className='fpl';ttl.textContent='Dodo FPL';logo.src='/fpl/logo.png';document.head.insertAdjacentHTML('beforeend','<link rel="manifest" href="/fpl/manifest.webmanifest"><link rel="apple-touch-icon" href="/fpl/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Dodo FPL">')}else{logo.src='/fpl/logo.png';logo.style.display='none'}
 f.onsubmit=async e=>{e.preventDefault();err.textContent='';const d=Object.fromEntries(new FormData(f));
  const r=await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(d)});
  if(!r.ok){err.textContent='That code didn\'t work.';return}
