@@ -324,7 +324,7 @@ $('#app').addEventListener('submit',async e=>{
     if(f.id==='shotF'){
       const file=fd.get('file'),url=String(fd.get('url')||'').trim();if(!(file&&file.size)&&!/^https:\/\//.test(url))return toast('Add a video file or an https link');
       const btn=f.querySelector('button');btn.disabled=true;let asset=null;
-      if(file&&file.size){if(file.size>32*1024*1024){btn.disabled=false;return toast('Max 32 MB. Trim it or post a link.')}$('#upMsg').textContent='Uploading…';const r=await S.assets.upload(file);asset=r.id}
+      if(file&&file.size){if(file.size>1024*1024*1024){btn.disabled=false;return toast('Max 1 GB. Trim it or post a link.')}const mb=Math.round(file.size/1048576);$('#upMsg').textContent='Uploading '+mb+' MB…';const r=await S.assets.upload(file,p=>{const m=$('#upMsg');if(m)m.textContent='Uploading '+mb+' MB… '+Math.round(p*100)+'%'});asset=r.id}
       const entry=Number(fd.get('entry')),gw=Number(fd.get('gw'));const t=S.teams.find(x=>x.entry===entry);
       const id='s'+Date.now().toString(36);await db.doc('hotshots/'+id).set({entry,who:t?.player||'',gw,season:String(fd.get('season')).trim(),date:fd.get('date')||today(),caption:String(fd.get('caption')||'').slice(0,200),asset,url:asset?null:url,pts:t?gross(t,gw-1):null,by:S.me||null,at:Date.now()});
       toast('Hot shot posted');f.reset();

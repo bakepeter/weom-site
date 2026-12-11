@@ -126,6 +126,38 @@ async function api(req, env, url, s, ctx) {
     return json({ ok: true, u });
   }
 
+  // Big videos: chunked (multipart) upload straight into R2, so phone videos
+  // aren't limited by the 100 MB request cap. start -> part (PUT, repeat) -> done.
+  if (op === "blob" && url.searchParams.has("mp")) {
+    if (!env.BLOBS) return json({ error: "Video storage not enabled yet" }, 503);
+    if (!atLeast(s, app, "member")) return json({ error: "No write access" }, 403);
+    const step = url.searchParams.get("mp");
+    if (step === "start" && req.method === "POST") {
+      const id = crypto.randomUUID();
+      const type = url.searchParams.get("type") || "application/octet-stream";
+      const up = await env.BLOBS.createMultipartUpload(id, { httpMetadata: { contentType: type } });
+      return json({ id, uploadId: up.uploadId });
+    }
+    const id = url.searchParams.get("id"), uploadId = url.searchParams.get("uploadId");
+    if (!/^[\w-]{8,64}$/.test(id || "") || !uploadId) return json({ error: "Bad upload" }, 400);
+    const up = env.BLOBS.resumeMultipartUpload(id, uploadId);
+    if (step === "part" && req.method === "PUT") {
+      const n = Number(url.searchParams.get("n"));
+      if (!(n >= 1 && n <= 200)) return json({ error: "Bad part" }, 400);
+      const part = await up.uploadPart(n, req.body);
+      return json({ partNumber: part.partNumber, etag: part.etag });
+    }
+    if (step === "done" && req.method === "POST") {
+      const { parts = [], size = 0, name = "", type = "" } = await req.json().catch(() => ({}));
+      if (size > 1024 * 1024 * 1024) { await up.abort().catch(() => {}); return json({ error: "Max 1 GB" }, 413); }
+      await up.complete(parts);
+      await env.DB.prepare("INSERT OR REPLACE INTO blobs(id,app,type,size,name,created,by) VALUES(?,?,?,?,?,?,?)").bind(id, app, String(type).slice(0, 100), Number(size) || 0, String(name).slice(0, 200), Date.now(), s.uid).run();
+      return json({ id });
+    }
+    if (step === "abort" && req.method === "POST") { await up.abort().catch(() => {}); return json({ ok: true }); }
+    return json({ error: "Not found" }, 404);
+  }
+
   if (op === "blob" && req.method === "POST") {
     if (!env.BLOBS) return json({ error: "Video storage not enabled yet" }, 503);
     if (!atLeast(s, app, "member")) return json({ error: "No write access" }, 403);

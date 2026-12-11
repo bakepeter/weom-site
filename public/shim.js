@@ -89,8 +89,37 @@
     canEdit: async () => (await who()).role === "admin",
     can: async (cap) => { const r = (await who()).role; return cap === "data.write" ? r === "admin" || r === "member" : r === "admin"; },
   };
+  const CHUNK = 20 * 1024 * 1024; // R2 parts must be >= 5 MB (except the last)
+  async function bigUpload(file, onProgress) {
+    const call = async (q, opt) => {
+      const r = await fetch(API + "blob?" + q, { credentials: "same-origin", ...opt });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "Upload failed (" + r.status + ")");
+      return j;
+    };
+    const type = file.type || "video/mp4";
+    const { id, uploadId } = await call("mp=start&type=" + encodeURIComponent(type), { method: "POST" });
+    const base = "id=" + id + "&uploadId=" + encodeURIComponent(uploadId);
+    const parts = [];
+    try {
+      for (let i = 0, n = 1; i < file.size; i += CHUNK, n++) {
+        let tries = 0;
+        for (;;) {
+          try { parts.push(await call("mp=part&" + base + "&n=" + n, { method: "PUT", body: file.slice(i, i + CHUNK) })); break; }
+          catch (e) { if (++tries >= 3) throw e; await new Promise((r) => setTimeout(r, 1500 * tries)); }
+        }
+        onProgress && onProgress(Math.min(1, (i + CHUNK) / file.size));
+      }
+      await call("mp=done&" + base, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ parts, size: file.size, name: file.name || "", type }) });
+    } catch (e) {
+      call("mp=abort&" + base, { method: "POST" }).catch(() => {});
+      throw e;
+    }
+    return { id, url: "/_blob/" + id };
+  }
   const assets = {
-    upload: async (file) => {
+    upload: async (file, onProgress) => {
+      if (file.size > CHUNK) return bigUpload(file, onProgress);
       const r = await fetch(API + "blob?name=" + encodeURIComponent(file.name || ""), { method: "POST", credentials: "same-origin", headers: { "content-type": file.type || "application/octet-stream" }, body: file });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || "Upload failed");
