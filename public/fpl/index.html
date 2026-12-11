@@ -85,7 +85,10 @@ footer{background:var(--k);color:#fff;text-align:center;padding:28px 16px}footer
 .lrow.lo{outline:3px solid var(--red);outline-offset:-3px}
 .cmpbox{margin-bottom:18px}.cmpbox select,.card>select[data-cmp]{font:inherit;padding:10px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px;width:100%}.cmpgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}.cmpn{font-size:32px;font-weight:700;margin:6px 0}.picks li.same{opacity:.55}.picks li.dif span{font-weight:700}
 .picks{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:4px}.picks li{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0}
-.standings{padding:6px 14px}.srow{display:grid;grid-template-columns:40px minmax(0,1fr) 48px 60px;gap:8px;align-items:center;padding:10px 0;border-bottom:2px solid var(--soft)}.srow:last-child{border-bottom:0}
+.standings{padding:6px 14px}
+.sdet{border-bottom:2px solid var(--soft)}.sdet:last-child{border-bottom:0}.sdet>summary.srow{border-bottom:0;list-style:none;cursor:pointer}.sdet>summary::-webkit-details-marker{display:none}.sdet>summary::marker{content:none}.sdet>summary::before{content:none;display:none}
+.wr{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;padding:0 0 12px 48px;font-size:14px;color:var(--mut)}.wr b{font-family:"Alfa Slab One",Georgia,serif;font-weight:400;font-size:20px;color:var(--ink)}.lrow .wr{padding:8px 0 4px}
+.srow{display:grid;grid-template-columns:40px minmax(0,1fr) 48px 60px;gap:8px;align-items:center;padding:10px 0;border-bottom:2px solid var(--soft)}.srow:last-child{border-bottom:0}
 .srow.sh{font-size:13px;font-weight:700;color:var(--mut);padding:6px 0}.srow .rk{font-weight:700;text-align:center;line-height:1.2}.srow .mv{font-size:12px}.srow .who{display:flex;flex-direction:column;min-width:0}.srow .tm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.srow .n{text-align:right;font-variant-numeric:tabular-nums}.srow .tot{font-weight:700;font-size:18px}.srow.me{background:light-dark(#fff6cc,#33300f)}
 @media(max-width:600px){.grid td.c{width:28px;min-width:28px;height:28px;font-size:12px}.grid td.nm{font-size:12px}.grid{border-spacing:2px}.band{padding-inline:12px}.lrow{padding:10px 12px}.lhead{padding:0 12px 6px}.lrow summary,.lhead{grid-template-columns:26px minmax(0,1fr) 50px 50px 14px;gap:6px}.lrow .tm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lrow .mg{font-size:13px}}
 @media(max-width:600px){nav{flex-wrap:wrap;overflow:visible;gap:4px;padding:8px 10px 10px}nav .brand{flex:1 0 100%;margin:0 0 4px;font-size:19px}nav .brand img{height:32px}nav a.t{flex:1 0 auto;justify-content:center;padding:6px 10px;min-height:38px;font-size:14px;background:#ffffff14}}
@@ -122,6 +125,10 @@ const gross=(t,g)=>t.pts?.[g]==null?null:t.pts[g]+(t.hits?.[g]||0);
 function lows(){const n=gws(),out=[];for(let g=0;g<n;g++){const v=S.teams.map(t=>gross(t,g)).filter(x=>x!=null);if(!v.length)continue;const lo=Math.min(...v),hi=Math.max(...v);out.push({gw:g+1,lo,hi,losers:S.teams.filter(t=>gross(t,g)===lo),winners:S.teams.filter(t=>gross(t,g)===hi)})}return out}
 function sorted(){return [...S.teams].sort((a,b)=>(b.total-a.total)||((a.rank||99)-(b.rank||99)))}
 function prevRanks(){const n=gws();const p=[...S.teams].map(t=>({e:t.entry,v:t.total-(t.pts?.[n-1]||0)})).sort((a,b)=>b.v-a.v);const m={};p.forEach((x,i)=>m[x.e]=i+1);return m}
+const num=v=>v==null?'–':Number(v).toLocaleString();
+function wrank(e){const t=S.teams.find(x=>x.entry===Number(e));if(!t||!t.orank)return `<div class="wr">World rank shows after the next sync.</div>`;
+  const d=t.orankPrev?t.orankPrev-t.orank:0,mv=d>0?`<span class="mv up">▲${num(d)}</span>`:d<0?`<span class="mv dn">▼${num(-d)}</span>`:'';
+  return `<div class="wr"><span>World rank <b>${num(t.orank)}</b> ${mv}</span>${t.gwRank?`<span>GW${esc(t.rankGw)} rank ${num(t.gwRank)}</span>`:''}${t.bestRank&&t.bestRank<t.orank?`<span>Season best ${num(t.bestRank)}</span>`:''}</div>`}
 const curSeason=()=>S.meta?.season||'2026/27';
 
 function hero(){
@@ -141,11 +148,11 @@ function vLive(){
   const pk=t=>{const xi=t.picks.filter(p=>p[2]>0),bench=t.picks.filter(p=>p[2]===0);
     const li=p=>`<li><span>${esc(p[0])}${p[2]===2?' (C)':p[2]===3?' (TC)':''}${p[3]>0?'':' <span class="note">yet to play</span>'}</span><b>${esc(p[1]*(p[2]||1))}</b></li>`;
     return `<ul class="picks">${xi.map(li).join('')}</ul>${bench.length?`<div class="note" style="margin-top:6px">Bench: ${bench.map(p=>esc(p[0])+' '+esc(p[1])).join(', ')}</div>`:''}`};
-  const body=rows.map((t,i)=>`<details class="card lrow${t.gross===lo?' lo':''}"><summary><span class="rk">${i+1}</span><span class="who"><span class="tm">${esc(t.team)}</span><span class="mg">${esc(t.player)}${t.cap?' · C '+esc(t.cap):''} · ${esc(t.played)}/11 played</span></span><span class="n"><b>${esc(t.net)}</b>${t.hits?`<span class="note"> (-${esc(t.hits)})</span>`:''}</span><span class="n tot">${esc(t.total)}</span><span class="cv" aria-hidden="true">▾</span></summary>${pk(t)}</details>`).join('');
+  const body=rows.map((t,i)=>`<details class="card lrow${t.gross===lo?' lo':''}"><summary><span class="rk">${i+1}</span><span class="who"><span class="tm">${esc(t.team)}</span><span class="mg">${esc(t.player)}${t.cap?' · C '+esc(t.cap):''} · ${esc(t.played)}/11 played</span></span><span class="n"><b>${esc(t.net)}</b>${t.hits?`<span class="note"> (-${esc(t.hits)})</span>`:''}</span><span class="n tot">${esc(t.total)}</span><span class="cv" aria-hidden="true">▾</span></summary>${wrank(t.entry)}${pk(t)}</details>`).join('');
   return `<section class="band"><div class="wrap"><div class="sec"><h2>Live points</h2><span class="note">${head}</span></div>
   ${vCompare(rows)}
   <div class="lhead"><span>#</span><span>Team</span><span class="n">GW</span><span class="n">Total</span><span></span></div>${body}
-  <p class="note" style="margin-top:12px">Red = lowest gross score right now (hot shot zone). Tap a team to see its players. Auto-subs apply after the gameweek.</p></div></section>`;
+  <p class="note" style="margin-top:12px">Red = lowest gross score right now (hot shot zone). Tap a team for its players and world rank. Auto-subs apply after the gameweek.</p></div></section>`;
 }
 function vTips(){
   const T=S.tips;
@@ -186,13 +193,13 @@ function vTable(){
   if(!S.teams.length)return `<section class="band"><div class="wrap"><div class="empty">${S.loaded?'No standings yet. They sync after each gameweek.':'Loading the table…'}</div></div></section>`;
   const st=sorted(),pr=prevRanks(),L=lows(),n=gws(),cnt={};L.forEach(l=>l.losers.forEach(t=>cnt[t.entry]=(cnt[t.entry]||0)+1));
   const rows=st.map((t,i)=>{const d=(pr[t.entry]||i+1)-(i+1);const mv=d>0?`<span class="mv up">▲${d}</span>`:d<0?`<span class="mv dn">▼${-d}</span>`:'<span class="mv mut">–</span>';
-    return `<div class="srow${S.meId===t.entry?' me':''}"><span class="rk">${i+1}<br>${mv}</span><span class="who"><span class="tm">${esc(t.team)}</span><span class="mg">${esc(t.player)}${cnt[t.entry]?` · <span title="hot shots taken">🥃 ${esc(cnt[t.entry])}</span>`:''}</span></span><span class="n">${esc(t.pts?.[n-1]??'')}</span><span class="n tot">${esc(t.total)}</span></div>`}).join('');
+    return `<details class="sdet"><summary class="srow${S.meId===t.entry?' me':''}"><span class="rk">${i+1}<br>${mv}</span><span class="who"><span class="tm">${esc(t.team)}</span><span class="mg">${esc(t.player)}${cnt[t.entry]?` · <span title="hot shots taken">🥃 ${esc(cnt[t.entry])}</span>`:''}</span></span><span class="n">${esc(t.pts?.[n-1]??'')}</span><span class="n tot">${esc(t.total)}</span></summary>${wrank(t.entry)}</details>`}).join('');
   // grid
   const order=st;const head='<tr><th></th>'+Array.from({length:n},(_,g)=>`<th>${g+1}</th>`).join('')+'</tr>';
   const shade=(v,g)=>{const l=L[g];if(!l||l.hi===l.lo)return'';const f=(v-l.lo)/(l.hi-l.lo);return `background:color-mix(in srgb,#176236 ${Math.round(12+f*78)}%,transparent);color:${f>.55?'#fff':'inherit'}`};
   const grid=order.map(t=>'<tr><td class="nm">'+esc(first(t.player))+' '+esc((t.player||'').split(' ').slice(1).join(' ').charAt(0))+'</td>'+Array.from({length:n},(_,g)=>{const v=gross(t,g);const l=L[g];const c=v==null?'':(v===l.lo?'lo':v===l.hi?'hi':'');return `<td class="c ${c}" style="${c==='lo'?'':shade(v,g)}" title="GW${g+1}: ${esc(v)}${t.hits?.[g]?' (−'+esc(t.hits[g])+' hit)':''}">${esc(v??'')}</td>`}).join('')+'</tr>').join('');
   const synced=S.meta?.syncedAt?'Synced '+fmtDT(S.meta.syncedAt)+' from FPL.':'';
-  return `<section class="band"><div class="wrap"><div class="sec"><h2>The table</h2><span class="note">${esc(synced)}</span></div>
+  return `<section class="band"><div class="wrap"><div class="sec"><h2>The table</h2><span class="note">${esc(synced)} Tap a team for its world rank.</span></div>
   <div class="card standings"><div class="srow sh"><span>#</span><span>Team</span><span class="n">GW${n}</span><span class="n">Total</span></div>${rows}</div></div></section>
   <section class="band" style="padding-top:0"><div class="wrap"><div class="sec"><h2>Every gameweek</h2></div>
   <div class="card"><div class="scroll"><table class="grid"><thead>${head}</thead><tbody>${grid}</tbody></table></div>

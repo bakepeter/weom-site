@@ -57,6 +57,10 @@ async function fullSync(env, db, st, now) {
     await db.putDoc(env, "fpl", `teams/${r.entry}`, {
       entry: r.entry, team: r.entry_name, player: r.player_name, total: r.total, rank: r.rank,
       pts, hits, chips: (h.chips || []).map((c) => ({ gw: c.event, name: c.name })),
+      // Overall world rank (FPL updates it after each gameweek's bonus points).
+      orank: cur.at(-1)?.overall_rank ?? null, orankPrev: cur.at(-2)?.overall_rank ?? null,
+      gwRank: cur.at(-1)?.rank ?? null, rankGw: cur.at(-1)?.event ?? null,
+      bestRank: cur.reduce((m, e) => (e.overall_rank && (!m || e.overall_rank < m) ? e.overall_rank : m), null),
     }, "cron");
   }
   // Fixtures for this gameweek and the next one, so we know when to go live.
