@@ -26,7 +26,7 @@
 
   async function pull() {
     const r = await fetch(API + "changes?since=" + since, { credentials: "same-origin" });
-    if (r.status === 401) { location.href = "/login?next=" + encodeURIComponent(location.pathname) + "&app=" + APP; throw new Error("signed out"); }
+    if (r.status === 401) { location.href = (APP === "fpl" ? "/fpl/login" : "/login") + "?next=" + encodeURIComponent(location.pathname) + "&app=" + APP; throw new Error("signed out"); }
     if (!r.ok) throw new Error("sync " + r.status);
     const { rows } = await r.json();
     const changed = [];

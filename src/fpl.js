@@ -76,6 +76,7 @@ async function fullSync(env, db, st, now) {
   await db.putDoc(env, "fpl", "meta/league", {
     ...meta, id: Number(league), name: standings.league?.name || meta.name, gw: allDone ? gw : Math.max(0, gw - 1),
     live: false, liveGw: null,
+    nextGw: nextGwFirst.length ? gw + 1 : meta.nextGw || null,
     nextDeadline: nextGwFirst.length ? new Date(Math.min(...nextGwFirst) - 90 * 60e3).toISOString() : meta.nextDeadline || null,
     syncedAt: new Date(now).toISOString(),
   }, "cron");

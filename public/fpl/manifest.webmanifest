@@ -1,0 +1,17 @@
+{
+  "id": "/fpl/",
+  "name": "Dodo FPL",
+  "short_name": "Dodo FPL",
+  "description": "Dodo league table, live points, hot shots and the pot.",
+  "start_url": "/fpl/",
+  "scope": "/fpl/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#14532d",
+  "theme_color": "#121614",
+  "icons": [
+    { "src": "/fpl/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/fpl/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/fpl/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

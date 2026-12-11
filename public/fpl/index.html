@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><script src="/shim.js"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="/fpl/manifest.webmanifest"><meta name="theme-color" content="#121614"><link rel="apple-touch-icon" href="/fpl/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="Dodo FPL"><link rel="icon" href="/fpl/icon-192.png">
 <title>Dodo FPL</title>
 <meta name="claude:search" content="League hub for a private fantasy football mini-league with a round dodo-on-a-ball badge. Members check the standings table and a gameweek-by-gameweek points grid, see who finished lowest each week, post and watch the weekly forfeit videos, read the league rules, track who has paid the season buy-in and browse custom gear picks. Floodlit pitch green with chalk lines and gold, like a pub team noticeboard.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Work+Sans:wght@400;500;700&display=swap" rel="stylesheet">
@@ -100,6 +101,7 @@ footer{background:var(--k);color:#fff;text-align:center;padding:28px 16px}footer
 <main id="app"><section class="band"><p class="mut">Loading the table…</p></section></main>
 <footer><div class="slab">Hot shot league</div><div class="small" style="opacity:.75">Dodo FPL · League 100320 · <a href="https://fantasy.premierleague.com/leagues/100320/standings/c">Open on FPL</a></div></footer>
 <div id="toast" role="status"></div>
+<script src="/fpl/app.js" defer></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -126,7 +128,7 @@ function hero(){
   const st=sorted(),L=lows(),last=L[L.length-1];
   if(st[0]){$('#pLead').textContent=st[0].player;$('#pLeadN').textContent=st[0].team+' · '+st[0].total+' pts'}
   if(last){$('#pHsL').textContent='GW'+last.gw+' hot shot';$('#pHs').textContent=last.losers.map(t=>t.player).join(' & ');$('#pHsN').textContent=last.lo+' pts'+(last.losers.length>1?' (tie)':'')}
-  const m=S.meta;if(m){const bits=[];if(m.live)bits.push('LIVE: GW'+m.liveGw+' scores update every minute');else if(m.gw)bits.push('GW'+m.gw+' done');if(m.nextDeadline)bits.push('GW'+(m.gw+1)+' deadline '+fmtDT(m.nextDeadline));$('#lede').textContent=bits.join(' · ')+'. Lowest score each gameweek takes the hot shot.'}
+  const m=S.meta;if(m){const bits=[];if(m.live)bits.push('LIVE: GW'+m.liveGw+' scores update every minute');else if(m.gw)bits.push('GW'+m.gw+' done');if(m.nextDeadline)bits.push('GW'+(m.nextGw||m.gw+1)+' deadline '+fmtDT(m.nextDeadline));$('#lede').textContent=bits.join(' · ')+'. Lowest score each gameweek takes the hot shot.'}
 }
 
 function vLive(){
@@ -293,7 +295,7 @@ render();
 (async()=>{
   const timer=setTimeout(()=>{if(!S.loaded){S.err='Still loading. Check your connection.';render()}},10000);
   db=await claude.use('db');user=await claude.use('user');S.assets=await claude.use('assets');
-  if(!db){clearTimeout(timer);S.err='<a href="/login?app=fpl">Sign in</a> to see the league.';render();return}
+  if(!db){clearTimeout(timer);S.err='<a href="/fpl/login?app=fpl">Sign in</a> to see the league.';render();return}
   try{S.canEdit=(await user?.canEdit())||false;S.canWrite=await user?.can?.('data.write');S.me=await user?.id?.()}catch(e){}
   const done=()=>{S.loaded=true;S.err=null;clearTimeout(timer);render()};
   const fail=err=>{S.err='Could not load: '+(err?.message||'error');render()};
