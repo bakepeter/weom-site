@@ -121,7 +121,11 @@ async function api(req, env, url, s, ctx) {
     if (!canWrite(s, app, path)) return json({ error: "No write access" }, 403);
     const data = req.method === "DELETE" ? null : await req.json();
     if (data !== null && (typeof data !== "object" || JSON.stringify(data).length > 200_000)) return json({ error: "Bad data" }, 400);
-    const isNewShot = app === "fpl" && data && /^hotshots\/[\w-]+$/.test(path) && !(await getDoc(env, app, path));
+    let isNewShot = false;
+    if (app === "fpl" && data && /^hotshots\/[\w-]+$/.test(path)) {
+      const prev = await getDoc(env, app, path); // new card, or a video added to an empty one
+      isNewShot = !prev || (!prev.asset && !prev.url && !!(data.asset || data.url));
+    }
     let newComment = null;
     if (app === "fpl" && /^hotshots\/[\w-]+\/votes\/[\w-]+$/.test(path) && data && !(Number.isInteger(data.v) && data.v >= 1 && data.v <= 5)) return json({ error: "Rate 1 to 5" }, 400);
     if (app === "fpl" && /^hotshots\/[\w-]+\/comments\/[\w-]+$/.test(path)) {
