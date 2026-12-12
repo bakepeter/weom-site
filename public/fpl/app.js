@@ -4,7 +4,7 @@
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
   const canPush = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
-  const LBL = { deadline: "Deadline reminders (24 h and 2 h before)", hotshots: "New hot shot videos", results: "Gameweek results and who's on hot shot" };
+  const LBL = { deadline: "Deadline reminders (24 h and 2 h before)", hotshots: "New hot shot videos", results: "Gameweek results and who's on hot shot", comments: "Comments on hot shots you posted" };
   let reg = null, vkey = null, sub = null, prefs = null, installEvt = null, open = false;
   const hidden = () => localStorage.getItem("dodoAppbar") === "hide";
 

@@ -6,7 +6,7 @@ const enc = new TextEncoder();
 const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const ub64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
 const cat = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of a) { o.set(x, i); i += x.length; } return o; };
-const PREFS = { deadline: true, hotshots: true, results: true };
+const PREFS = { deadline: true, hotshots: true, results: true, comments: true };
 const SUBJECT = "https://weom.bakepeter.workers.dev/fpl/";
 
 async function ensureTable(env) {

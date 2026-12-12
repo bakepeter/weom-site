@@ -88,6 +88,12 @@ footer{background:var(--k);color:#fff;text-align:center;padding:28px 16px}footer
 .fdr td>span{display:block;min-width:72px;padding:9px 4px;border-radius:8px;font-weight:700;font-size:13px}.fdr td.dbl>span{padding:3px 4px;font-size:12px}.fdr td.dbl>span+span{margin-top:3px}.fdr td.fd0{color:var(--mut);background:var(--soft);border-radius:8px;min-width:72px}
 .fd1{background:#14532d;color:#fff}.fd2{background:#4ade80;color:#0b2a17}.fd3{background:#e5e7eb;color:#121614}.fd4{background:#f43f5e;color:#fff}.fd5{background:#7f1d1d;color:#fff}
 .fxday{font-size:13px;font-weight:700;color:var(--mut);margin:12px 0 4px}.fxrow{display:grid;grid-template-columns:1fr 72px 1fr;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--soft)}.fxrow .fh{text-align:right;font-weight:700}.fxrow .fa{font-weight:700}.fxrow .fm{text-align:center;font-variant-numeric:tabular-nums;background:var(--soft);border-radius:8px;padding:4px 0;font-size:14px}
+.rate{display:flex;align-items:center;gap:2px;margin-top:10px}.rate button{background:none;border:0;font-size:24px;line-height:1;padding:4px 3px;min-width:36px;min-height:40px;cursor:pointer;filter:grayscale(1);opacity:.35}.rate button.on{filter:none;opacity:1}.rate .note{margin-left:8px}
+.shotbar{display:flex;gap:10px;align-items:flex-start;margin-top:8px}.shotbar .cmts{flex:1;min-width:0}.cmts>summary{cursor:pointer;font-weight:700;min-height:36px;display:flex;align-items:center;list-style:none}.cmts>summary::-webkit-details-marker{display:none}.cmts>summary::before{content:none;display:none}
+.cm{font-size:14px;padding:6px 0;border-bottom:1px solid var(--soft);overflow-wrap:anywhere}.cm .x{background:none;border:0;color:var(--mut);font-size:18px;cursor:pointer;padding:0 4px}
+.cform{display:flex;gap:6px;margin-top:8px}.cform input{flex:1;min-width:0;font:16px "Work Sans",sans-serif;padding:8px 10px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:40px}
+.hsoty ol{margin:0;padding-left:22px}.hsoty li{padding:6px 0;border-bottom:1px solid var(--soft)}.hsoty li a{font-weight:700;text-decoration:none}.hsoty li span{float:right}
+.posted{background:var(--gold);color:var(--k)}.vid.flash{outline:4px solid var(--gold);outline-offset:3px}
 .lrow.lo{outline:3px solid var(--red);outline-offset:-3px}
 .cmpbox{margin-bottom:18px}.cmpbox select,.card>select[data-cmp]{font:inherit;padding:10px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px;width:100%}.cmpgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}.cmpn{font-size:32px;font-weight:700;margin:6px 0}.picks li.same{opacity:.55}.picks li.dif span{font-weight:700}
 .picks{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:4px}.picks li{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0}
@@ -96,7 +102,7 @@ footer{background:var(--k);color:#fff;text-align:center;padding:28px 16px}footer
 .wr{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;padding:0 0 12px 48px;font-size:14px;color:var(--mut)}.wr b{font-family:"Alfa Slab One",Georgia,serif;font-weight:400;font-size:20px;color:var(--ink)}.lrow .wr{padding:8px 0 4px}
 .srow{display:grid;grid-template-columns:40px minmax(0,1fr) 48px 60px;gap:8px;align-items:center;padding:10px 0;border-bottom:2px solid var(--soft)}.srow:last-child{border-bottom:0}
 .srow.sh{font-size:13px;font-weight:700;color:var(--mut);padding:6px 0}.srow .rk{font-weight:700;text-align:center;line-height:1.2}.srow .mv{font-size:12px}.srow .who{display:flex;flex-direction:column;min-width:0}.srow .tm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.srow .n{text-align:right;font-variant-numeric:tabular-nums}.srow .tot{font-weight:700;font-size:18px}.srow.me{background:light-dark(#fff6cc,#33300f)}
-@media(max-width:600px){.grid td.c{width:28px;min-width:28px;height:28px;font-size:12px}.grid td.nm{font-size:12px}.grid{border-spacing:2px}.band{padding-inline:12px}.lrow{padding:10px 12px}.lhead{padding:0 12px 6px}.lrow summary,.lhead{grid-template-columns:26px minmax(0,1fr) 50px 50px 14px;gap:6px}.lrow .tm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lrow .mg{font-size:13px}}
+@media(max-width:600px){.grid td.c{width:28px;min-width:28px;height:28px;font-size:12px}.grid td.nm{font-size:12px}.grid{border-spacing:2px}.band{padding-inline:12px}.lrow{padding:10px 12px}.lhead{padding:0 12px 6px}.lrow summary,.lhead{grid-template-columns:30px minmax(0,1fr) 40px 50px 12px;gap:6px}.lrow .rk{font-size:17px;text-align:left}.lrow .tm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lrow .mg{font-size:13px}}
 @media(max-width:600px){nav{flex-wrap:wrap;overflow:visible;gap:4px;padding:8px 10px 10px}nav .brand{flex:1 0 100%;margin:0 0 4px;font-size:19px}nav .brand img{height:32px}nav a.t{flex:1 0 auto;justify-content:center;padding:6px 10px;min-height:38px;font-size:14px;background:#ffffff14}}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
 <nav><a class="brand" href="#table"><img src="logo.png" alt="">Dodo FPL</a>
@@ -116,13 +122,13 @@ footer{background:var(--k);color:#fff;text-align:center;padding:28px 16px}footer
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('show'),2600)};
-const S={liveSort:(()=>{try{return localStorage.getItem('dodo-liveSort')}catch(e){return null}})()||'total',brand:[],gear:[],teams:[],meta:null,rules:null,shots:[],pays:[],loaded:false,err:null,canEdit:false,canWrite:null,me:null,season:null,assets:null};
+const S={votes:{},cmts:{},liveSort:(()=>{try{return localStorage.getItem('dodo-liveSort')}catch(e){return null}})()||'total',brand:[],gear:[],teams:[],meta:null,rules:null,shots:[],pays:[],loaded:false,err:null,canEdit:false,canWrite:null,me:null,season:null,assets:null};
 let db=null,user=null;
 const fmtDT=iso=>{try{return new Date(iso).toLocaleString([],{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}catch(e){return ''}};
 const fmtD=s=>{if(!s)return'';const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'})};
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const money=n=>'$'+Number(n||0).toLocaleString();
-const view=()=>{const h=location.hash.slice(1);return['table','live','tips','fixtures','hotshots','rules','pot','gear'].includes(h)?h:'table'};
+const view=()=>{const h=location.hash.slice(1).split('/')[0];return['table','live','tips','fixtures','hotshots','rules','pot','gear'].includes(h)?h:'table'};
 const first=n=>String(n||'').split(' ')[0];
 
 // --- derived ---
@@ -251,14 +257,20 @@ function vTable(){
   <div class="legend"><span><i style="background:var(--red)"></i>Lowest: hot shot</span><span><i style="outline:3px solid var(--gold);outline-offset:-3px"></i>Top score</span><span>Darker green = higher that week. Gross points: transfer hits don't count toward the hot shot. Table totals are net.</span></div></div></div></section>`;
 }
 
+function rating(id){const v=(S.votes[id]||[]).map(x=>x.v).filter(n=>n>=1&&n<=5);return{n:v.length,avg:v.length?v.reduce((a,b)=>a+b,0)/v.length:0}}
+function shareShot(id){const s=S.shots.find(x=>x.id===id);if(!s)return;const t=S.teams.find(x=>x.entry===s.entry);const who=t?t.player:(s.who||'Someone');
+  const url=location.origin+'/fpl/#hotshots/'+id,text=`${first(who)}'s ${s.gw?'GW'+s.gw+' ':''}hot shot is up. Rate it 🦤`;
+  if(navigator.share)navigator.share({title:'Dodo FPL hot shot',text,url}).catch(()=>{});else navigator.clipboard?.writeText(text+' '+url).then(()=>toast('Link copied'),()=>toast(url))}
 function vShots(){
   const se=curSeason(),L=lows();
   const done=new Set(S.shots.filter(s=>s.season===se).map(s=>s.gw+':'+s.entry));
   const owed=[],dueNow=[],cur=S.meta?.gw||0;L.forEach(l=>{if(l.gw>cur)return;l.losers.forEach(t=>{if(!done.has(l.gw+':'+t.entry))(l.gw===cur?dueNow:owed).push(`GW${l.gw} · ${t.player} (${l.lo})`)})});
   const seasons=[...new Set(S.shots.map(s=>s.season).filter(Boolean))].sort().reverse();
-  const card=s=>{const t=S.teams.find(x=>x.entry===s.entry);const who=t?t.player:(s.who||'Unknown');
+  const card=s=>{const t=S.teams.find(x=>x.entry===s.entry);const who=t?t.player:(s.who||'Unknown');const r=rating(s.id),mine=(S.votes[s.id]||[]).find(x=>x.id===S.me)?.v||0,cm=(S.cmts[s.id]||[]).sort((a,b)=>(a.at||0)-(b.at||0));
+    const extras=`<div class="rate" role="group" aria-label="Rate this shot">${[1,2,3,4,5].map(n=>`<button data-rate="${esc(s.id)}:${n}" class="${n<=mine?'on':''}" aria-label="${n} dodo${n>1?'s':''}">🦤</button>`).join('')}<span class="note">${r.n?esc(r.avg.toFixed(1))+' · '+r.n+' vote'+(r.n>1?'s':''):'Rate it'}</span></div>
+    <div class="shotbar"><details class="cmts" data-k="c-${esc(s.id)}"><summary>💬 ${cm.length?cm.length+' comment'+(cm.length>1?'s':''):'Comment'}</summary>${cm.map(c=>`<div class="cm"><b>${esc(first(c.name))}</b> ${esc(c.t)}${c.uid===S.me||S.canEdit?` <button class="x" data-cdel="${esc(s.id)}/${esc(c.id)}" aria-label="Delete comment">×</button>`:''}</div>`).join('')}<form class="cform" data-shot="${esc(s.id)}"><input name="t" maxlength="500" placeholder="Add a comment" data-keep="c-${esc(s.id)}" autocomplete="off"><button class="btn s">Post</button></form></details><button class="btn s w" data-share="${esc(s.id)}">Share ↗</button></div>`;
     const media=s.asset?`<video controls preload="metadata" playsinline src="/_blob/${esc(s.asset)}"></video>`:(/^https:\/\//.test(s.url||'')?`<a class="btn w" href="${esc(s.url)}">Watch video ↗</a>`:'<div class="empty small" style="padding:18px">Video not uploaded yet</div>');
-    return `<div class="card vid">${media}<div class="meta"><div><div class="tm">${esc(who)}</div><div class="note">${esc(fmtD(s.date))}${s.pts!=null?' · '+esc(s.pts)+' pts':''}</div></div>${s.gw?`<span class="gw">GW${esc(s.gw)}</span>`:''}</div>${s.caption?`<p class="small" style="margin:8px 0 0">${esc(s.caption)}</p>`:''}${S.canEdit?`<button class="btn s w" style="margin-top:10px" data-del="${esc(s.id)}">Remove</button>`:''}</div>`};
+    return `<div class="card vid" id="shot-${esc(s.id)}">${media}<div class="meta"><div><div class="tm">${esc(who)}</div><div class="note">${esc(fmtD(s.date))}${s.pts!=null?' · '+esc(s.pts)+' pts':''}</div></div>${s.gw?`<span class="gw">GW${esc(s.gw)}</span>`:s.extra?'<span class="gw" style="background:var(--gold);color:#121614">Bonus</span>':''}</div>${s.caption?`<p class="small" style="margin:8px 0 0">${esc(s.caption)}</p>`:''}${extras}${S.canEdit?`<button class="btn s w" style="margin-top:10px" data-del="${esc(s.id)}">Remove</button>`:''}</div>`};
   const wall=seasons.length?seasons.map(se2=>{const list=S.shots.filter(s=>s.season===se2).sort((a,b)=>(b.gw||0)-(a.gw||0)||String(b.date).localeCompare(a.date));return `<h3 style="margin:26px 0 12px">${esc(se2)}</h3><div class="cards">${list.map(card).join('')}</div>`}).join(''):`<div class="empty">No hot shots posted yet.</div>`;
   const opts=sorted().map(t=>`<option value="${t.entry}">${esc(t.player)}</option>`).join('');
   const last=L[L.length-1];
@@ -268,7 +280,12 @@ function vShots(){
   <label>Or a link (https://…)<input name="url" type="url" placeholder="https://"></label>
   <label>Caption<input name="caption" maxlength="200" placeholder="Down in one, no chaser"></label>
   <div class="btns"><button class="btn" type="submit">Post it</button><span class="note" id="upMsg"></span></div></form></details>`;
-  return `<section class="band"><div class="wrap"><div class="sec"><h2>Hot shot wall</h2><span class="note">Lowest score each gameweek. Video or it didn't happen.</span></div>
+  const board=S.shots.filter(s=>s.season===se).map(s=>Object.assign({s},rating(s.id))).filter(x=>x.n).sort((a,b)=>b.avg-a.avg||b.n-a.n).slice(0,5);
+  const whoOf=s=>{const t=S.teams.find(x=>x.entry===s.entry);return t?t.player:(s.who||'Unknown')};
+  const boardH=`<div class="card hsoty" style="margin-bottom:14px"><h3 style="margin-bottom:8px">🏆 Hot Shot of the Year <span class="note">${esc(se)}</span></h3>${board.length?`<ol>${board.map(x=>`<li><a href="#hotshots/${esc(x.s.id)}">${esc(whoOf(x.s))}${x.s.gw?' · GW'+esc(x.s.gw):''}</a><span><b>${esc(x.avg.toFixed(1))}</b> 🦤 <span class="note">(${x.n})</span></span></li>`).join('')}</ol>`:'<p class="note" style="margin:0">Rate the videos below, 1 to 5 dodos. Best average wins.</p>'}</div>`;
+  const jp=S.justPosted&&S.shots.find(x=>x.id===S.justPosted);
+  const jpH=jp?`<div class="card posted" style="margin-bottom:14px"><b>Posted.</b> Send it to the group text so the guys can rate it. <div class="btns" style="justify-content:flex-start;margin-top:10px"><button class="btn" data-share="${esc(jp.id)}">Share to the group ↗</button><button class="btn s w" data-jpx="1">Done</button></div></div>`:'';
+  return `<section class="band"><div class="wrap"><div class="sec"><h2>Hot shot wall</h2><span class="note">Lowest score each gameweek. Video or it didn't happen.</span></div>${jpH}${boardH}
   ${dueNow.length||owed.length?`<div class="card" style="margin-bottom:8px">${dueNow.length?`<h3 style="margin-bottom:10px">Due before the GW${esc(cur+1)} deadline</h3><div class="owed">${dueNow.map(o=>`<span>${esc(o)}</span>`).join('')}</div>`:''}${owed.length?`<h3 style="margin:${dueNow.length?'16px':'0'} 0 10px">Overdue</h3><div class="owed">${owed.map(o=>`<span>${esc(o)}</span>`).join('')}</div>`:''}
   <p class="note" style="margin:12px 0 0">Lowest gross FPL score each gameweek (from FPL), checked against the videos posted below with that gameweek. Took it already? Post the video and pick the gameweek.</p></div>`:''}
   ${form}${wall}</div></section>`;
@@ -307,26 +324,32 @@ function vGear(){
   return `<section class="band"><div class="wrap"><div class="sec"><h2>Gear</h2><span class="note">Every item takes the dodo crest. Buy-in includes gear this season.</span></div>${list.length?`<div class="cards">${cards}</div>`:`<div class="empty">${S.loaded?'No gear picked yet.':'Loading…'}</div>`}${add}${brand}</div></section>`;
 }
 let payDlg=null;
-function render(){
-  const v=view();document.querySelectorAll('nav a.t').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
+function render(force){
+  const v=view();
+  if(!force&&[...document.querySelectorAll('#app video')].some(x=>!x.paused&&!x.ended)){S.pending=true;return}S.pending=false;
+  const keep={};document.querySelectorAll('#app [data-keep]').forEach(x=>{if(x.value)keep[x.dataset.keep]=x.value});const foc=document.activeElement?.dataset?.keep;document.querySelectorAll('nav a.t').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
   $('.hero').style.display=v==='table'?'':'none';hero();
-  const open=[...document.querySelectorAll('#app details[open]')].map(d=>d.querySelector('summary').textContent);
+  const dk=d=>d.dataset.k||d.querySelector('summary').textContent;const open=[...document.querySelectorAll('#app details[open]')].map(dk);
   if(S.err&&!S.teams.length){$('#app').innerHTML=`<section class="band"><div class="wrap"><div class="empty">${esc(S.err)}</div></div></section>`;return}
   $('#app').innerHTML=v==='live'?vLive():v==='tips'?vTips():v==='fixtures'?vFix():v==='hotshots'?vShots():v==='rules'?vRules():v==='pot'?vPot():v==='gear'?vGear():vTable();
-  document.querySelectorAll('#app details').forEach(d=>{if(open.includes(d.querySelector('summary').textContent))d.open=true});
+  document.querySelectorAll('#app details').forEach(d=>{if(open.includes(dk(d)))d.open=true});
+  document.querySelectorAll('#app [data-keep]').forEach(x=>{if(keep[x.dataset.keep])x.value=keep[x.dataset.keep];if(foc&&x.dataset.keep===foc){x.focus();try{x.setSelectionRange(x.value.length,x.value.length)}catch(e){}}});
 }
-window.addEventListener('hashchange',()=>{render();scrollTo(0,0)});
+document.addEventListener('pause',()=>{if(S.pending)render()},true);document.addEventListener('ended',()=>{if(S.pending)render()},true);
+function goShot(){const m=location.hash.match(/^#hotshots\/([\w-]+)/);if(!m)return;const el=document.getElementById('shot-'+m[1]);if(el){el.scrollIntoView({block:'start'});el.classList.add('flash');S.jumped=m[1]}}
+window.addEventListener('hashchange',()=>{render(true);scrollTo(0,0);goShot()});
 
 // --- events ---
 $('#app').addEventListener('submit',async e=>{
   e.preventDefault();const f=e.target,fd=new FormData(f);if(!db)return toast('Sign in to save');
+  if(f.classList.contains('cform')){const t=String(fd.get('t')||'').trim();if(!t)return;const id=f.dataset.shot;const inp=f.querySelector('input');inp.value='';try{await db.doc(`hotshots/${id}/comments/c${Date.now().toString(36)}`).set({t})}catch(err){inp.value=t;toast('Could not post: '+(err?.message||''))}return}
   try{
     if(f.id==='shotF'){
       const file=fd.get('file'),url=String(fd.get('url')||'').trim();if(!(file&&file.size)&&!/^https:\/\//.test(url))return toast('Add a video file or an https link');
       const btn=f.querySelector('button');btn.disabled=true;let asset=null;
       if(file&&file.size){if(file.size>1024*1024*1024){btn.disabled=false;return toast('Max 1 GB. Trim it or post a link.')}const mb=Math.round(file.size/1048576);$('#upMsg').textContent='Uploading '+mb+' MB…';const r=await S.assets.upload(file,p=>{const m=$('#upMsg');if(m)m.textContent='Uploading '+mb+' MB… '+Math.round(p*100)+'%'});asset=r.id}
       const entry=Number(fd.get('entry')),gw=Number(fd.get('gw'));const t=S.teams.find(x=>x.entry===entry);
-      const id='s'+Date.now().toString(36);await db.doc('hotshots/'+id).set({entry,who:t?.player||'',gw,season:String(fd.get('season')).trim(),date:fd.get('date')||today(),caption:String(fd.get('caption')||'').slice(0,200),asset,url:asset?null:url,pts:t?gross(t,gw-1):null,by:S.me||null,at:Date.now()});
+      const id='s'+Date.now().toString(36);S.justPosted=id;await db.doc('hotshots/'+id).set({entry,who:t?.player||'',gw,season:String(fd.get('season')).trim(),date:fd.get('date')||today(),caption:String(fd.get('caption')||'').slice(0,200),asset,url:asset?null:url,pts:t?gross(t,gw-1):null,by:S.me||null,at:Date.now()});
       toast('Hot shot posted');f.reset();
     }else if(f.id==='rulesF'){await db.doc('meta/rules').set({text:String(fd.get('text')),updated:today()});toast('Rules saved')}
     else if(f.id==='gearF'){const url=String(fd.get('url')).trim();if(!/^https:\/\//.test(url))return toast('Link must start with https://');await db.doc('gear/g'+Date.now().toString(36)).set({name:String(fd.get('name')).trim(),tag:String(fd.get('tag')||'').trim(),vendor:String(fd.get('vendor')||'').trim(),url,why:String(fd.get('why')||'').trim(),order:S.gear.length+1});toast('Added');f.reset()}
@@ -336,6 +359,10 @@ $('#app').addEventListener('submit',async e=>{
 });
 $('#app').addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b||!db)return;
+  if(b.dataset.share){shareShot(b.dataset.share);return}
+  if(b.dataset.jpx){S.justPosted=null;render(true);return}
+  if(b.dataset.rate){if(!S.me)return toast('Sign in to rate');const[id,n]=b.dataset.rate.split(':');const cur=(S.votes[id]||[]).find(x=>x.id===S.me)?.v;try{if(cur===Number(n))await db.doc(`hotshots/${id}/votes/${S.me}`).delete();else await db.doc(`hotshots/${id}/votes/${S.me}`).set({v:Number(n)})}catch(err){toast('Could not save: '+(err?.message||''))}return}
+  if(b.dataset.cdel){try{await db.doc(`hotshots/${b.dataset.cdel.split('/')[0]}/comments/${b.dataset.cdel.split('/')[1]}`).delete()}catch(err){toast('Could not remove')}return}
   if(b.dataset.pay){const se=S.potSeason||curSeason(),entry=Number(b.dataset.pay)||b.dataset.pay,id=se.replace('/','-')+'_'+entry;const cur=S.pays.find(p=>p.season===se&&String(p.entry)===String(entry));const t=S.teams.find(x=>x.entry===entry);
     try{b.disabled=true;if(cur?.paid)await db.doc('payments/'+id).set(Object.assign({},cur,{paid:false,date:''}));else{const buy=Number(S.meta?.buyIn?.[se.replace('/','-')]??0);await db.doc('payments/'+id).set(Object.assign({season:se,entry,who:t?.player||cur?.who||'',amount:buy,method:'Venmo',note:''},cur||{},{paid:true,date:today()}))}}catch(err){toast('Could not save');b.disabled=false}}
   if(b.dataset.bdel){if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Tap again to remove';return}try{await db.doc('brand/'+b.dataset.bdel).delete();toast('Removed')}catch(err){toast('Could not remove')}}
@@ -359,7 +386,12 @@ render();
   db.doc('meta/tips').onSnapshot(s=>{S.tips=s.exists?s.data():null;render()},fail);
   db.doc('meta/live').onSnapshot(s=>{S.live=s.exists?s.data():null;render()},fail);
   db.doc('meta/rules').onSnapshot(s=>{S.rules=s.exists?s.data():null;render()},fail);
-  db.collection('hotshots').onSnapshot(s=>{S.shots=s.docs.map(d=>Object.assign({id:d.id},d.data()));render()},fail);
+  const subd=new Set();
+  db.collection('hotshots').onSnapshot(s=>{S.shots=s.docs.map(d=>Object.assign({id:d.id},d.data()));
+    for(const x of S.shots){if(subd.has(x.id))continue;subd.add(x.id);
+      db.collection(`hotshots/${x.id}/votes`).onSnapshot(q=>{S.votes[x.id]=q.docs.map(d=>({id:d.id,v:d.data().v}));render()});
+      db.collection(`hotshots/${x.id}/comments`).onSnapshot(q=>{S.cmts[x.id]=q.docs.map(d=>Object.assign({id:d.id},d.data()));render()})}
+    render();if(!S.jumped)setTimeout(goShot,50)},fail);
   db.collection('gear').onSnapshot(s=>{S.gear=s.docs.map(d=>Object.assign({id:d.id},d.data()));render()},fail);
   db.collection('brand').onSnapshot(s=>{S.brand=s.docs.map(d=>Object.assign({id:d.id},d.data()));render()},fail);
   db.collection('payments').onSnapshot(s=>{S.pays=s.docs.map(d=>d.data());render()},fail);
