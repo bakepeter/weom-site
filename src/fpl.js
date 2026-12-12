@@ -16,7 +16,53 @@ async function fpl(path) {
   return r.json();
 }
 
-const fixturesOf = async (gw) => (await fpl(`fixtures/?event=${gw}`)).map((f) => ({ gw, k: Date.parse(f.kickoff_time), done: !!f.finished_provisional }));
+const slim = (gw, raw) => raw.map((f) => ({ gw, k: Date.parse(f.kickoff_time), done: !!f.finished_provisional }));
+const fixturesOf = async (gw) => slim(gw, await fpl(`fixtures/?event=${gw}`));
+
+// Provisional bonus from BPS for matches whose official bonus isn't in yet
+// (FPL rules: ties at 1st all get 3 and the next gets 1; ties at 2nd all get 2).
+function provBonus(raw) {
+  const add = new Map();
+  for (const f of raw) {
+    if (!f.started) continue;
+    const st = (k) => f.stats?.find((x) => x.identifier === k);
+    const bonus = st("bonus");
+    if (bonus && (bonus.h.length || bonus.a.length)) continue; // official bonus already in total_points
+    if ((f.minutes || 0) < 60 && !f.finished_provisional) continue;
+    const bps = [...(st("bps")?.h || []), ...(st("bps")?.a || [])].sort((x, y) => y.value - x.value);
+    let given = 0, i = 0;
+    for (const award of [3, 2, 1]) {
+      if (given >= 3 || i >= bps.length) break;
+      const v = bps[i].value, tied = bps.filter((x) => x.value === v);
+      for (const x of tied) add.set(x.element, (add.get(x.element) || 0) + award);
+      given += tied.length; i += tied.length;
+    }
+  }
+  return add;
+}
+
+// meta/matches: scores and key stats for each match of the gameweek.
+function matchesDoc(gw, raw, nm, now, prov) {
+  const list = raw.map((f) => {
+    const st = (k) => f.stats?.find((x) => x.identifier === k) || { h: [], a: [] };
+    const ev = (k, top = 99) => [...st(k).h.map((x) => [nm[x.element] || String(x.element), "h", x.value]), ...st(k).a.map((x) => [nm[x.element] || String(x.element), "a", x.value])]
+      .sort((x, y) => y[2] - x[2]).slice(0, top);
+    let bonus = ev("bonus"), pb = false;
+    if (!bonus.length && prov) {
+      const ids = new Map([...st("bps").h.map((x) => [x.element, "h"]), ...st("bps").a.map((x) => [x.element, "a"])]);
+      bonus = [...prov].filter(([el]) => ids.has(el)).map(([el, b]) => [nm[el] || String(el), ids.get(el), b]).sort((x, y) => y[2] - x[2]);
+      pb = bonus.length > 0;
+    }
+    return {
+      id: f.id, h: f.team_h, a: f.team_a, hs: f.team_h_score, as: f.team_a_score, ko: f.kickoff_time,
+      started: !!f.started, done: !!f.finished_provisional, final: !!f.finished, min: f.minutes || 0,
+      goals: ev("goals_scored"), assists: ev("assists"), og: ev("own_goals"),
+      yc: ev("yellow_cards"), rc: ev("red_cards"), saves: ev("saves", 4), pens: [...ev("penalties_saved"), ...ev("penalties_missed").map((x) => [x[0], x[1], -x[2]])],
+      bonus, pb, bps: ev("bps", 6), dc: ev("defensive_contribution", 6),
+    };
+  }).sort((x, y) => String(x.ko).localeCompare(String(y.ko)) || x.id - y.id);
+  return { gw, updated: new Date(now).toISOString(), list };
+}
 const liveGw = (fx, now) => fx.find((f) => f.k <= now && now <= f.k + LIVE_WINDOW && !f.done)?.gw || null;
 
 export async function syncFpl(env, { putDoc, getDoc }, when = new Date(), force = false) {
@@ -66,7 +112,8 @@ async function fullSync(env, db, st, now) {
     }, "cron");
   }
   // Fixtures for this gameweek and the next one, so we know when to go live.
-  const fx = gw ? [...(await fixturesOf(gw)), ...(gw < 38 ? await fixturesOf(gw + 1) : [])] : [];
+  const rawGw = gw ? await fpl(`fixtures/?event=${gw}`) : [];
+  const fx = gw ? [...slim(gw, rawGw), ...(gw < 38 ? await fixturesOf(gw + 1) : [])] : [];
   st.fixtures = fx;
   st.lastFull = now;
   if (st.picks?.gw !== gw) st.picks = null; // picks are per gameweek
@@ -74,7 +121,10 @@ async function fullSync(env, db, st, now) {
     const teams = await listTeams(env);
     await loadPicks(st, teams, gw);
     const live = await fpl(`event/${gw}/live/`);
-    await writeLive(env, db, st, gw, teams, live, now, false);
+    const prov = provBonus(rawGw);
+    await writeLive(env, db, st, gw, teams, live, now, false, prov);
+    const nm = await names(env, db, st, gw).catch(() => ({}));
+    await db.putDoc(env, "fpl", "meta/matches", matchesDoc(gw, rawGw, nm, now, prov), "cron");
   }
   const meta = (await db.getDoc(env, "fpl", "meta/league")) || {};
   const allDone = fx.filter((f) => f.gw === gw).every((f) => f.done);
@@ -100,7 +150,7 @@ async function names(env, db, st, gw) {
 }
 
 // Build meta/live: each team's live gameweek, with every pick.
-async function writeLive(env, db, st, gw, teams, live, now, isLive) {
+async function writeLive(env, db, st, gw, teams, live, now, isLive, prov = new Map()) {
   const nm = await names(env, db, st, gw).catch(() => ({}));
   const stat = new Map(live.elements.map((e) => [e.id, e.stats]));
   const out = {};
@@ -110,7 +160,7 @@ async function writeLive(env, db, st, gw, teams, live, now, isLive) {
     let gross = 0, played = 0, cap = null;
     const picks = pk.picks.map(([el, m]) => {
       const s = stat.get(el) || {};
-      const p = s.total_points || 0;
+      const p = (s.total_points || 0) + (prov.get(el) || 0);
       gross += p * m;
       if (m > 0 && s.minutes > 0) played++;
       if (m >= 2) cap = nm[el] || String(el);
@@ -138,7 +188,9 @@ async function liveSync(env, db, st, gw, now) {
   // Picks are fixed after the deadline: fetch once per gameweek.
   await loadPicks(st, teams, gw);
   const live = await fpl(`event/${gw}/live/`);
-  const pts = new Map(live.elements.map((e) => [e.id, e.stats.total_points]));
+  const raw = await fpl(`fixtures/?event=${gw}`);
+  const prov = provBonus(raw);
+  const pts = new Map(live.elements.map((e) => [e.id, e.stats.total_points + (prov.get(e.id) || 0)]));
   for (const t of teams) {
     const pk = st.picks.by[t.entry];
     if (!pk) continue;
@@ -149,9 +201,11 @@ async function liveSync(env, db, st, gw, now) {
     P[gw - 1] = gross - pk.cost; H[gw - 1] = pk.cost;
     await db.putDoc(env, "fpl", `teams/${t.entry}`, { ...t, pts: P, hits: H, total: base + gross - pk.cost }, "cron");
   }
-  await writeLive(env, db, st, gw, await listTeams(env), live, now, true);
+  await writeLive(env, db, st, gw, await listTeams(env), live, now, true, prov);
+  const nm = await names(env, db, st, gw).catch(() => ({}));
+  await db.putDoc(env, "fpl", "meta/matches", matchesDoc(gw, raw, nm, now, prov), "cron");
   // Refresh fixture status so we stop when the last match ends.
-  const fresh = await fixturesOf(gw);
+  const fresh = slim(gw, raw);
   st.fixtures = [...fresh, ...(st.fixtures || []).filter((f) => f.gw !== gw)];
   const meta = (await db.getDoc(env, "fpl", "meta/league")) || {};
   await db.putDoc(env, "fpl", "meta/league", { ...meta, live: true, liveGw: gw, syncedAt: new Date(now).toISOString() }, "cron");
