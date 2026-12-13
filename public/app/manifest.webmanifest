@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "WEOM",
+  "short_name": "WEOM",
+  "description": "WEOM crews, roster, trips and gear.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#3fbdb8",
+  "theme_color": "#141414",
+  "icons": [
+    { "src": "/app/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/app/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/app/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
