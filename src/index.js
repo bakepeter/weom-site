@@ -4,6 +4,7 @@
 // stores hot shot videos (R2), and syncs FPL on a cron.
 import { syncFpl } from "./fpl.js";
 import * as push from "./push.js";
+import * as bets from "./bets.js";
 
 const APPS = ["weom", "fpl"];
 const COOKIE = "weom_s";
@@ -108,6 +109,9 @@ async function api(req, env, url, s, ctx) {
       try { return json({ ok: true, prefs: await push.subscribe(env, app, s, body) }); } catch (e) { return json({ error: String(e.message || e) }, 400); }
     }
   }
+
+  // Hot shot picks (points only). Kept out of the shared doc feed so picks stay secret until the deadline.
+  if (op === "bets" && app === "fpl") return bets.handle(req, env, s, { getDoc, json, atLeast });
 
   if (op === "changes") {
     const since = Number(url.searchParams.get("since") || 0);
@@ -275,8 +279,8 @@ async function cron(env, when) {
   const gwN = m.nextGw || (m.gw || 0) + 1;
   if (dl > now) {
     const left = dl - now;
-    if (left <= 2 * 3600e3 && await push.once(env, `dl2:${m.nextDeadline}`)) msgs.push({ kind: "deadline", title: `GW${gwN} deadline in ${Math.max(1, Math.round(left / 60e3))} min`, body: "Last call. Set your team and captain.", url: "/fpl/", tag: "deadline" });
-    else if (left > 3 * 3600e3 && left <= 24 * 3600e3 && await push.once(env, `dl24:${m.nextDeadline}`)) msgs.push({ kind: "deadline", title: `GW${gwN} deadline tomorrow`, body: "About 24 hours to make transfers. Check the Tips tab.", url: "/fpl/#tips", tag: "deadline" });
+    if (left <= 2 * 3600e3 && await push.once(env, `dl2:${m.nextDeadline}`)) msgs.push({ kind: "deadline", title: `GW${gwN} deadline in ${Math.max(1, Math.round(left / 60e3))} min`, body: "Last call. Set your team, captain and hot shot pick.", url: "/fpl/", tag: "deadline" });
+    else if (left > 3 * 3600e3 && left <= 24 * 3600e3 && await push.once(env, `dl24:${m.nextDeadline}`)) msgs.push({ kind: "deadline", title: `GW${gwN} deadline tomorrow`, body: "About 24 hours to make transfers and your hot shot pick.", url: "/fpl/#picks", tag: "deadline" });
   }
   if (before && m.gw > (before.gw || 0) && await push.once(env, `gw:${m.season || ""}:${m.gw}`)) {
     const teams = (await env.DB.prepare("SELECT data FROM docs WHERE app='fpl' AND parent='teams' AND deleted=0").all()).results.map((r) => JSON.parse(r.data));

@@ -111,9 +111,11 @@ footer{background:var(--k);color:#fff;text-align:center;padding:28px 16px}footer
 .srow.sh{font-size:13px;font-weight:700;color:var(--mut);padding:6px 0}.srow .rk{font-weight:700;text-align:center;line-height:1.2}.srow .mv{font-size:12px}.srow .who{display:flex;flex-direction:column;min-width:0}.srow .tm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.srow .n{text-align:right;font-variant-numeric:tabular-nums}.srow .tot{font-weight:700;font-size:18px}.srow.me{background:light-dark(#fff6cc,#33300f)}
 @media(max-width:600px){.grid td.c{width:28px;min-width:28px;height:28px;font-size:12px}.grid td.nm{font-size:12px}.grid{border-spacing:2px}.band{padding-inline:12px}.lrow{padding:10px 12px}.lhead{padding:0 12px 6px}.lrow summary,.lhead{grid-template-columns:30px minmax(0,1fr) 40px 50px 12px;gap:6px}.lrow .rk{font-size:17px;text-align:left}.lrow .tm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lrow .mg{font-size:13px}}
 @media(max-width:600px){nav{flex-wrap:wrap;overflow:visible;gap:4px;padding:8px 10px 10px}nav .brand{flex:1 0 100%;margin:0 0 4px;font-size:19px}nav .brand img{height:32px}nav a.t{flex:1 0 auto;justify-content:center;padding:6px 10px;min-height:38px;font-size:14px;background:#ffffff14}}
+.bets li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:8px 0}.bets li.on{background:light-dark(#fff6cc,#33300f);border-radius:8px;padding-inline:6px}.bets .bn{display:flex;flex-direction:column;min-width:0}.bets .bp{display:flex;flex-direction:column;align-items:flex-end;font-variant-numeric:tabular-nums}.bets .btn{min-width:84px;justify-content:center}
+.tag{font-size:11px;font-weight:700;background:var(--gold);color:#121614;border-radius:999px;padding:1px 7px;vertical-align:1px}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
 <nav><a class="brand" href="#table"><img src="logo.png" alt="">Dodo FPL</a>
-<a class="t" href="#table" data-v="table">Table</a><a class="t" href="#live" data-v="live">Live</a><a class="t" href="#tips" data-v="tips">Tips</a><a class="t" href="#fixtures" data-v="fixtures">Fixtures</a><a class="t" href="#hotshots" data-v="hotshots">Hot shots</a><a class="t" href="#rules" data-v="rules">Rules</a><a class="t" href="#pot" data-v="pot">The pot</a><a class="t" href="#gear" data-v="gear">Gear</a></nav>
+<a class="t" href="#table" data-v="table">Table</a><a class="t" href="#live" data-v="live">Live</a><a class="t" href="#picks" data-v="picks">Picks</a><a class="t" href="#tips" data-v="tips">Tips</a><a class="t" href="#fixtures" data-v="fixtures">Fixtures</a><a class="t" href="#hotshots" data-v="hotshots">Hot shots</a><a class="t" href="#rules" data-v="rules">Rules</a><a class="t" href="#pot" data-v="pot">The pot</a><a class="t" href="#gear" data-v="gear">Gear</a></nav>
 <header class="hero band"><div class="wrap">
 <div class="txt"><h1 class="big">Dodo</h1><p class="lede" id="lede">Fantasy Premier League, Dodo rules. Lowest score each gameweek takes the hot shot.</p><div class="btns" style="margin-top:18px"><a class="btn" href="#live">Live points</a><a class="btn w" href="https://fantasy.premierleague.com/leagues/100320/standings/c">FPL league ↗</a></div></div>
 <img class="crest" src="logo.png" alt="Dodo FPL badge">
@@ -135,7 +137,7 @@ const fmtDT=iso=>{try{return new Date(iso).toLocaleString([],{weekday:'short',mo
 const fmtD=s=>{if(!s)return'';const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'})};
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const money=n=>'$'+Number(n||0).toLocaleString();
-const view=()=>{const h=location.hash.slice(1).split('/')[0];return['table','live','tips','fixtures','hotshots','rules','pot','gear'].includes(h)?h:'table'};
+const view=()=>{const h=location.hash.slice(1).split('/')[0];return['table','live','picks','tips','fixtures','hotshots','rules','pot','gear'].includes(h)?h:'table'};
 const first=n=>String(n||'').split(' ')[0];
 
 // --- derived ---
@@ -329,6 +331,53 @@ function vFix(){
   return `<section class="band"><div class="wrap"><div class="sec"><h2>Fixtures</h2><span class="note">Next ${esc(gws.length)} gameweeks</span></div>${seg}${body}</div></section>`;
 }
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-fm],[data-fs]');if(!b)return;if(b.dataset.fm)S.fixMode=b.dataset.fm;if(b.dataset.fs)S.fixSort=b.dataset.fs;render()});
+// Hot shot picks: points-only prediction game. Picks come from /api/fpl/bets (kept
+// out of the shared feed so nobody sees them before the deadline).
+const BET={base:10,minP:0.05,self:2};
+const payout=(p,self)=>Math.round(BET.base/Math.min(0.95,Math.max(BET.minP,p||BET.minP)))*(self?BET.self:1);
+function shortName(t){if(!t)return'?';const f=first(t.player),fc=S.teams.filter(x=>first(x.player)===f).length,l=String(t.player||'').split(' ').slice(-1)[0];return fc>1&&l&&l!==f?f+' '+l[0]+'.':f}
+const teamOf=e=>S.teams.find(t=>t.entry===Number(e));
+async function loadBets(){try{const r=await fetch('/api/fpl/bets',{credentials:'same-origin'});if(!r.ok)throw new Error(r.status);S.bets=await r.json();if(S.bets.rules){BET.base=S.bets.rules.base;BET.minP=S.bets.rules.minP;BET.self=S.bets.rules.self}}catch(e){S.betsErr=true}S.betsAt=Date.now();render()}
+async function betPost(body){const r=await fetch('/api/fpl/bets',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Could not save');return j}
+// Season scores: settled gameweeks only (every match finished).
+function betScores(){const L=new Map(lows().map(l=>[l.gw,l])),done=S.meta?.gw||0,sc=new Map(S.teams.map(t=>[t.entry,{entry:t.entry,pts:0,hits:0,n:0,best:0}]));
+  for(const b of S.bets?.picks||[]){if(b.gw>done)continue;const l=L.get(b.gw);if(!l)continue;const r=sc.get(b.entry);if(!r)continue;r.n++;
+    if(l.losers.some(t=>t.entry===b.pick)){const v=payout(b.p,b.pick===b.entry);r.pts+=v;r.hits++;r.best=Math.max(r.best,v)}}
+  return [...sc.values()].sort((a,b)=>b.pts-a.pts||b.hits-a.hits||a.n-b.n)}
+function vPicks(){
+  const B=S.bets;
+  if(!B)return `<section class="band"><div class="wrap"><div class="empty">${S.betsErr?'Could not load picks. Pull to refresh.':'Loading picks…'}</div></div></section>`;
+  const open=B.open,me=B.me,L=S.hsline&&open&&S.hsline.gw===open.gw?S.hsline:null,N=S.teams.length||14;
+  const pc=v=>v>=0.995?'&gt;99%':v<0.01?'&lt;1%':Math.round(v*100)+'%';
+  const opts=sorted().map(t=>`<option value="${t.entry}"${t.entry===me?' selected':''}>${esc(t.player)}</option>`).join('');
+  const who=`<label style="margin:0 0 14px">Which manager are you?<select id="betMe"><option value="">Choose…</option>${opts}</select></label>`;
+  let top='';
+  if(open){
+    const mine=B.mine&&B.mine.gw===open.gw?B.mine:null;
+    const rows=S.teams.map(t=>{const p=L?L.p[t.entry]??0:1/N;return{t,p,exp:L?.exp?.[t.entry]}}).sort((a,b)=>b.p-a.p);
+    const list=me?rows.map(({t,p,exp})=>{const self=t.entry===me,on=mine?.pick===t.entry;
+      return `<li class="bet${on?' on':''}"><span class="bn"><span><b>${esc(shortName(t))}</b>${self?' <span class="tag">you · 2×</span>':''}</span><span class="note">${exp!=null?'proj '+esc(Math.round(exp))+' pts':''}</span></span><span class="bp"><b>${pc(p)}</b><span class="note">pays ${payout(p,self)}</span></span><button class="btn s${on?'':' w'}" data-bet="${t.entry}" aria-pressed="${on}">${on?'✓ Picked':'Pick'}</button></li>`}).join(''):'';
+    const mineT=mine?teamOf(mine.pick):null;
+    const yours=mine?`<div class="card posted" style="margin-bottom:14px"><b>Your pick: ${esc(shortName(mineT))}</b> at ${pc(mine.p)}. Pays <b>${payout(mine.p,mine.pick===me)}</b> if he drinks. Change it any time before the deadline. <button class="btn s w" data-unbet="1" style="margin-left:6px">Clear</button></div>`:'';
+    const picked=new Set(B.picked||[]),done=S.teams.filter(t=>picked.has(t.entry)),todo=S.teams.filter(t=>!picked.has(t.entry));
+    top=`<div class="card" style="margin-bottom:14px"><h3 style="margin:0">GW${esc(open.gw)}: who takes the hot shot?</h3><p class="note" style="margin:4px 0 12px">Locks at the deadline, ${esc(fmtDT(open.dl))}. Picks stay secret until then.${L?` Odds from current squads and FPL expected points, ${esc(fmtDT(L.updated))}.`:' Odds post soon; until then every pick pays even odds.'}</p>
+      ${who}${yours}${me?`<ul class="picks bets">${list}</ul>`:'<p class="note" style="margin:0">Choose who you are to see the odds and pick.</p>'}
+      <p class="note" style="margin:12px 0 0"><b>${done.length} of ${S.teams.length} picked.</b>${todo.length&&done.length?' Waiting on '+esc(todo.map(shortName).join(', '))+'.':''}</p></div>`;
+  }else top=`<div class="card" style="margin-bottom:14px"><h3 style="margin:0">Picks are locked</h3><p class="note" style="margin:4px 0 0">The next gameweek opens for picks once this one is under way and its deadline is set.</p>${me?'':who}</div>`;
+  // Revealed picks, newest gameweek first.
+  const byGw={};for(const b of B.picks||[])(byGw[b.gw]||=[]).push(b);
+  const Lw=new Map(lows().map(l=>[l.gw,l])),settled=S.meta?.gw||0;
+  const liveLo=S.live&&S.live.teams?(()=>{const v=Object.entries(S.live.teams).map(([e,t])=>[Number(e),t.gross]);const lo=Math.min(...v.map(x=>x[1]));return{gw:S.live.gw,set:new Set(v.filter(x=>x[1]===lo).map(x=>x[0]))}})():null;
+  const gwCard=(g,i)=>{const list=byGw[g].sort((a,b)=>String(teamOf(a.entry)?.player).localeCompare(teamOf(b.entry)?.player));const fin=g<=settled,l=Lw.get(g),lv=!fin&&liveLo?.gw===g?liveLo.set:null;
+    const res=b=>{const self=b.pick===b.entry,v=payout(b.p,self);if(fin&&l){const w=l.losers.some(t=>t.entry===b.pick);return w?`<b class="up">+${v}</b>`:'<span class="note">0</span>'}if(lv)return lv.has(b.pick)?`<span class="note">on it · ${v}</span>`:`<span class="note">${v}</span>`;return `<span class="note">pays ${v}</span>`};
+    const head=fin&&l?`Hot shot: ${esc(l.losers.map(t=>shortName(t)).join(' & '))}`:lv?'Live: tracking the bottom score':'Under way';
+    return `<details class="card" data-k="bets-${g}"${i===0?' open':''} style="margin-bottom:10px"><summary>GW${esc(g)} picks <span class="note" style="margin-left:8px">${head}</span></summary><ul class="picks">${list.map(b=>`<li><span>${esc(shortName(teamOf(b.entry)))} → <b>${esc(shortName(teamOf(b.pick)))}</b>${b.pick===b.entry?' <span class="tag">self</span>':''} <span class="note">${pc(b.p)}</span></span><span>${res(b)}</span></li>`).join('')}</ul></details>`};
+  const gwsDesc=Object.keys(byGw).map(Number).sort((a,b)=>b-a);
+  const sc=betScores(),any=sc.some(r=>r.n);
+  const board=`<div class="card" style="margin-bottom:14px"><h3 style="margin:0 0 8px">🎯 Season leaderboard <span class="note">${esc(B.season||'')}</span></h3>${any?`<div class="srow sh"><span>#</span><span>Manager</span><span class="n">Hits</span><span class="n">Pts</span></div>${sc.map((r,i)=>`<div class="srow${r.entry===me?' me':''}"><span class="rk">${i+1}</span><span class="who"><span class="tm">${esc(teamOf(r.entry)?.player||'')}</span><span class="mg">${r.n} pick${r.n===1?'':'s'}${r.best?' · best '+r.best:''}</span></span><span class="n">${r.hits}</span><span class="n tot">${r.pts}</span></div>`).join('')}`:'<p class="note" style="margin:0">Points land once a gameweek with picks is final.</p>'}</div>`;
+  const rules=`<details class="card"><summary>How it works</summary><ul class="small" style="margin:0;padding-left:20px"><li>Before each deadline, pick the manager you think takes the hot shot (lowest gross score, hits don't count).</li><li>You get the odds at the moment you pick. Points = ${BET.base} ÷ chance, so a 50% favourite pays ${payout(.5)} and a 5% longshot pays ${payout(.05)} (that's the cap).</li><li>Ties all drink, so a pick of any tied manager wins.</li><li>Pick yourself and drink: double points.</li><li>Change your pick as often as you like until the deadline. Everyone's picks show after it.</li><li>Bragging rights only. No money.</li></ul></details>`;
+  return `<section class="band"><div class="wrap"><div class="sec"><h2>Hot shot picks</h2><span class="note">Call the drinker. Longshots pay more.</span></div>${top}${board}${gwsDesc.map(gwCard).join('')}${rules}</div></section>`;
+}
 function vTips(){
   const T=S.tips;
   if(!T)return `<section class="band"><div class="wrap"><div class="empty">${S.loaded?'Tips appear after the next sync.':'Loading…'}</div></div></section>`;
@@ -457,13 +506,15 @@ function render(force){
   $('.hero').style.display=v==='table'?'':'none';hero();
   const dk=d=>d.dataset.k||d.querySelector('summary').textContent;const open=[...document.querySelectorAll('#app details[open]')].map(dk);
   if(S.err&&!S.teams.length){$('#app').innerHTML=`<section class="band"><div class="wrap"><div class="empty">${esc(S.err)}</div></div></section>`;return}
-  $('#app').innerHTML=v==='live'?vLive():v==='tips'?vTips():v==='fixtures'?vFix():v==='hotshots'?vShots():v==='rules'?vRules():v==='pot'?vPot():v==='gear'?vGear():vTable();
+  $('#app').innerHTML=v==='live'?vLive():v==='picks'?vPicks():v==='tips'?vTips():v==='fixtures'?vFix():v==='hotshots'?vShots():v==='rules'?vRules():v==='pot'?vPot():v==='gear'?vGear():vTable();
   document.querySelectorAll('#app details').forEach(d=>{if(open.includes(dk(d)))d.open=true});
   document.querySelectorAll('#app [data-keep]').forEach(x=>{if(keep[x.dataset.keep])x.value=keep[x.dataset.keep];if(foc&&x.dataset.keep===foc){x.focus();try{x.setSelectionRange(x.value.length,x.value.length)}catch(e){}}});
 }
 document.addEventListener('pause',()=>{if(S.pending)render()},true);document.addEventListener('ended',()=>{if(S.pending)render()},true);
 function goShot(){const m=location.hash.match(/^#hotshots\/([\w-]+)/);if(!m)return;const el=document.getElementById('shot-'+m[1]);if(el){el.scrollIntoView({block:'start'});el.classList.add('flash');S.jumped=m[1]}}
-window.addEventListener('hashchange',()=>{render(true);scrollTo(0,0);goShot()});
+window.addEventListener('hashchange',()=>{render(true);scrollTo(0,0);goShot();if(view()==='picks')loadBets()});
+setInterval(()=>{if(!document.hidden&&view()==='picks'&&db)loadBets()},60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&view()==='picks'&&db)loadBets()});
 
 // --- events ---
 $('#app').addEventListener('submit',async e=>{
@@ -497,6 +548,8 @@ function closeView(fromPop){const d=document.getElementById('lbox');if(!d)return
 addEventListener('popstate',()=>closeView(true));addEventListener('keydown',e=>{if(e.key==='Escape')closeView()});
 $('#app').addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b||!db)return;
+  if(b.dataset.bet){const me=S.bets?.me,pick=Number(b.dataset.bet);if(!me)return toast('Choose who you are first');if(S.bets.mine?.pick===pick&&S.bets.mine.gw===S.bets.open?.gw)return;b.disabled=true;try{const j=await betPost({entry:me,pick});toast(`Locked in ${shortName(teamOf(pick))}: pays ${j.pts}`);await loadBets()}catch(err){toast(err.message);b.disabled=false}return}
+  if(b.dataset.unbet){try{await betPost({entry:S.bets.me,pick:null});toast('Pick cleared');await loadBets()}catch(err){toast(err.message)}return}
   if(b.dataset.share){shareShot(b.dataset.share);return}
   if(b.dataset.bview){brandView(b.dataset.bview);return}
   if(b.dataset.bdl){brandDl(b.dataset.bdl);return}
@@ -513,7 +566,8 @@ $('#app').addEventListener('change',async e=>{
   const up=e.target.dataset?.upto;if(up){const file=e.target.files?.[0];if(!file)return;const s=S.shots.find(x=>x.id===up);if(!s)return;
     if(file.size>1024*1024*1024)return toast('Max 1 GB. Trim it first.');const mb=Math.round(file.size/1048576);const msg=()=>document.querySelector(`[data-upmsg="${up}"]`);S.uploading=up;
     try{if(msg())msg().textContent='Uploading '+mb+' MB…';const r=await S.assets.upload(file,p=>{if(msg())msg().textContent='Uploading '+mb+' MB… '+Math.round(p*100)+'%'});const {id:_,...rest}=s;await db.doc('hotshots/'+up).set(Object.assign(rest,{asset:r.id,url:null,by:s.by||S.me||null}));S.uploading=null;S.justPosted=up;toast('Video added');render(true)}
-    catch(err){S.uploading=null;toast('Upload failed: '+(err?.message||''));if(msg())msg().textContent='Tap to try again.'}return}if(e.target.id==='potS'){S.potSeason=e.target.value;render()}});
+    catch(err){S.uploading=null;toast('Upload failed: '+(err?.message||''));if(msg())msg().textContent='Tap to try again.'}return}if(e.target.id==='potS'){S.potSeason=e.target.value;render()}
+  if(e.target.id==='betMe'&&e.target.value){try{await betPost({entry:Number(e.target.value)});await loadBets()}catch(err){toast(err.message)}}});
 
 render();
 // --- data ---
@@ -530,6 +584,8 @@ render();
   db.doc('meta/fixtures').onSnapshot(s=>{S.fix=s.exists?s.data():null;render()},fail);
   db.doc('meta/tips').onSnapshot(s=>{S.tips=s.exists?s.data():null;render()},fail);
   db.doc('meta/hsmodel').onSnapshot(s=>{S.hsmodel=s.exists?s.data():null;render()},()=>{});
+  db.doc('meta/hsline').onSnapshot(s=>{S.hsline=s.exists?s.data():null;if(view()==='picks')render()},()=>{});
+  let lastDl=null;db.doc('meta/league').onSnapshot(s=>{const d=s.exists?s.data().nextDeadline:null;if(d!==lastDl){lastDl=d;loadBets()}},()=>{});
   db.doc('meta/live').onSnapshot(s=>{S.live=s.exists?s.data():null;render()},fail);
   db.doc('meta/rules').onSnapshot(s=>{S.rules=s.exists?s.data():null;render()},fail);
   const subd=new Set();

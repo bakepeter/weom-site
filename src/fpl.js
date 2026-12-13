@@ -6,6 +6,8 @@
 // Live scores do not apply automatic subs; the hourly full sync uses FPL's
 // official numbers and corrects them.
 
+import { line as hsLine } from "./bets.js";
+
 let BASE = "https://fantasy.premierleague.com/api/";
 const LIVE_WINDOW = 130 * 60e3; // kickoff to roughly full time
 const STATE = "_sync/state";
@@ -77,8 +79,13 @@ export async function syncFpl(env, { putDoc, getDoc }, when = new Date(), force 
     } else if (force || st.wasLive || !st.lastFull || now - st.lastFull >= 60 * 60e3 - 30e3) {
       await fullSync(env, { putDoc, getDoc }, st, now);
       st.wasLive = false;
-    } else if (!st.tipsAt || now - st.tipsAt >= 6 * 60 * 60e3) {
+    } else if (!st.tipsAt || now - st.tipsAt >= 6 * 60 * 60e3 || await needLine(env, getDoc, st)) {
       await tipsSync(env, { putDoc, getDoc }, st, now);
+    } else if (st.lineIn) {
+      const { gw: lg, sq, ep } = st.lineIn;
+      st.lineIn = null;
+      const ln = hsLine(sq, ep);
+      if (ln) await putDoc(env, "fpl", "meta/hsline", { gw: lg, updated: new Date(now).toISOString(), src: "ep", ...ln }, "cron");
     } else if (!st.fixAt || now - st.fixAt >= 3 * 60 * 60e3) {
       await fixturesSync(env, { putDoc, getDoc }, st, now);
     } else return;
@@ -88,6 +95,15 @@ export async function syncFpl(env, { putDoc, getDoc }, when = new Date(), force 
     st.errorAt = now;
   }
   await putDoc(env, "fpl", STATE, st, "cron");
+}
+
+// A new gameweek opened for hot shot picks and its line isn't priced yet.
+async function needLine(env, getDoc, st) {
+  if (!st.picks?.by) return false;
+  const m = await getDoc(env, "fpl", "meta/league");
+  if (!m?.nextGw || st.lineAsked === m.nextGw || !(Date.parse(m.nextDeadline || "") > Date.now())) return false;
+  st.lineAsked = m.nextGw; // once per gameweek, so a failure doesn't retry every minute
+  return true;
 }
 
 async function fullSync(env, db, st, now) {
@@ -259,6 +275,16 @@ async function tipsSync(env, db, st, now) {
     }).filter((x) => x.ins.length || x.out.flag);
   }
   await db.putDoc(env, "fpl", "meta/tips", { gw: nextGw, updated: new Date(now).toISOString(), teams: out }, "cron");
+  // Hot shot picks: save what the line needs (current squads + FPL expected points);
+  // the next quiet cron minute prices it, keeping each run under the CPU limit.
+  const sq = {}, epn = {};
+  for (const t of teams) {
+    const pk = st.picks.by[t.entry];
+    if (!pk) continue;
+    sq[t.entry] = pk.picks.filter(([, m]) => m > 0).map(([el, m]) => [el, m]);
+    for (const [el] of sq[t.entry]) epn[el] = ep(P.get(el) || {});
+  }
+  if (nextGw) st.lineIn = { gw: nextGw, sq, ep: epn };
 }
 
 // Upcoming fixtures with FPL's difficulty ratings (FDR), for the Fixtures tab.
