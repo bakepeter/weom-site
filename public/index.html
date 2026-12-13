@@ -62,6 +62,13 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .links{display:flex;flex-wrap:wrap;gap:8px}
 .links a{font-weight:700;font-size:14px;padding:8px 12px;border-radius:10px;border:2px solid var(--line);text-decoration:none;min-height:40px;display:inline-flex;align-items:center}
 .links a.ph{border-style:dashed;color:var(--mut)}
+.thead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.thead>div{flex:1}
+.stay{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 12px;border-radius:12px;border:2px solid var(--line)}.stay b{display:block;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
+.cal{display:grid;gap:8px;margin:6px 0 12px}.cal .hd{display:flex;align-items:center;justify-content:space-between;font-weight:700}
+.cal .gr{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center}.cal .dw{font-size:12px;color:var(--mut);font-weight:700}
+.cal .d{font:600 15px "Work Sans",sans-serif;min-height:42px;border:0;border-radius:10px;background:var(--soft);color:var(--ink);cursor:pointer;padding:0}
+.cal .d:disabled{opacity:.3;cursor:default}.cal .d.in{background:light-dark(#fff4c7,#3a3313)}.cal .d.end{background:var(--k);color:#fff;outline:2px solid var(--gold)}
+.cal .pick{font-weight:700;min-height:1.5em}
 details>summary{cursor:pointer;font-weight:700;min-height:40px;display:flex;align-items:center;list-style:none}
 details>summary::before{content:"+";font-family:"Alfa Slab One";margin-right:8px}details[open]>summary::before{content:"–"}
 form{display:grid;gap:10px;margin-top:8px}
@@ -119,10 +126,28 @@ const crewSize=t=>{const n=S.members.filter(m=>(m.crews||[]).includes(t.crew)).l
 const nv=m=>m.number===""||m.number==null?9999:Number(m.number);const byNum=(a,b)=>nv(a)-nv(b)||String(a.name).localeCompare(b.name);const shownum=m=>m.number===""||m.number==null?"–":m.number;
 const names=ids=>ids.map(i=>mem(i)).filter(Boolean).sort(byNum).map(m=>"#"+esc(shownum(m))+" "+esc(m.name)).join(", ");
 
+const tripUrl=t=>location.origin+"/#trip/"+encodeURIComponent(t.id);
+async function shareTrip(t){const url=tripUrl(t),text=`WEOM: ${t.title||"New trip"}${t.location?" · "+t.location:""}. Vote on dates:`;
+ if(navigator.share){try{await navigator.share({title:t.title||"WEOM trip",text,url});return}catch(e){if(e.name==="AbortError")return}}
+ try{await navigator.clipboard.writeText(text+" "+url);toast("Link copied. Paste it in the group text.")}catch(e){prompt("Copy this link",url)}}
+const mapsUrl=a=>(/iPhone|iPad|Macintosh/.test(navigator.userAgent)?"https://maps.apple.com/?q=":"https://www.google.com/maps/search/?api=1&query=")+encodeURIComponent(a);
+const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const CAL={};
+function calState(tid){if(!CAL[tid]){const os=S.opts[tid]||[],last=os.map(o=>o.start).sort().pop(),b=pd(last)||new Date();CAL[tid]={y:b.getFullYear(),m:b.getMonth(),start:"",end:""}}return CAL[tid]}
+function calHtml(tid){const c=calState(tid),first=new Date(c.y,c.m,1),days=new Date(c.y,c.m+1,0).getDate(),today=iso(new Date()),cells=[];
+ for(let i=0;i<first.getDay();i++)cells.push("<span></span>");
+ for(let d=1;d<=days;d++){const k=iso(new Date(c.y,c.m,d)),hi=c.start&&(k===c.start||k===c.end),inr=c.start&&c.end&&k>c.start&&k<c.end;
+  cells.push(`<button type="button" class="d${hi?" end":inr?" in":""}" data-act="calday" data-t="${esc(tid)}" data-day="${k}"${k<today?" disabled":""} aria-pressed="${!!(hi||inr)}">${d}</button>`)}
+ const n=c.start&&c.end?Math.round((pd(c.end)-pd(c.start))/864e5):0;
+ const pick=!c.start?"Tap the first day":!c.end?`${fmt(c.start,c.start)} → tap the last day (or tap it again for one day)`:`${fmt(c.start,c.end)}${n?` · ${n} night${n>1?"s":""}`:""}`;
+ return `<div class="cal" data-cal="${esc(tid)}"><div class="hd"><button type="button" class="btn s w" data-act="calnav" data-t="${esc(tid)}" data-d="-1" aria-label="Previous month">‹</button><span>${first.toLocaleDateString(undefined,{month:"long",year:"numeric"})}</span><button type="button" class="btn s w" data-act="calnav" data-t="${esc(tid)}" data-d="1" aria-label="Next month">›</button></div>
+ <div class="gr">${["S","M","T","W","T","F","S"].map(x=>`<span class="dw">${x}</span>`).join("")}${cells.join("")}</div>
+ <div class="pick" aria-live="polite">${esc(pick)}</div><input type="hidden" name="start" value="${c.start}"><input type="hidden" name="end" value="${c.end||c.start}"></div>`}
+
 function bookLinks(t){const c=crewById(t.crew),sp=c?.sport,loc=(t.location||"").trim(),q=encodeURIComponent(loc),L=t.links||{},out=[];
  const add=(lab,custom,auto)=>{const u=okUrl(custom);if(u)out.push(`<a href="${esc(u)}" target="_blank" rel="noopener">${lab} ↗</a>`);else if(auto&&loc)out.push(`<a class="ph" href="${esc(auto)}" target="_blank" rel="noopener">Search ${lab.toLowerCase()} ↗</a>`)};
- add("Lodging",L.lodging,"https://www.airbnb.com/s/"+q+"/homes");
- if(!okUrl(L.lodging)&&loc)out.push(`<a class="ph" href="https://www.vrbo.com/search?destination=${esc(q)}" target="_blank" rel="noopener">Search VRBO ↗</a>`);
+ add("Lodging",L.lodging,t.address?"":"https://www.airbnb.com/s/"+q+"/homes");
+ if(!okUrl(L.lodging)&&!t.address&&loc)out.push(`<a class="ph" href="https://www.vrbo.com/search?destination=${esc(q)}" target="_blank" rel="noopener">Search VRBO ↗</a>`);
  if(sp==="golf"||okUrl(L.tee))add("Tee times",L.tee,"https://www.google.com/search?q="+encodeURIComponent("tee times near "+loc));
  if(sp==="ski"||okUrl(L.lift))add("Lift tickets",L.lift,"https://www.google.com/search?q="+encodeURIComponent("lift tickets "+loc));
  const g=okUrl(L.gear);out.push(g?`<a href="${esc(g)}" target="_blank" rel="noopener" style="background:var(--gold);color:var(--k);border-color:var(--k)">Gear drop ↗</a>`:`<a class="ph" href="#gear">Gear drop: coming soon</a>`);
@@ -133,18 +158,20 @@ function tripCard(t,full){const c=crewById(t.crew),r=ranked(t.id),me=meId(),mine
  ${full?`<div class="vote">${[["y","In"],["m","Maybe"],["n","Out"]].map(([k,l])=>`<button class="btn s${mine[o.id]===k?" on":" w"}" data-act="vote" data-t="${esc(t.id)}" data-o="${esc(o.id)}" data-v="${k}" aria-pressed="${mine[o.id]===k}">${l}</button>`).join("")}</div>`:""}
  <div class="meter" title="Share of crew who are in or maybe"><i class="y" style="width:${Math.min(100,o.y.length/size*100)}%"></i><i class="m" style="width:${Math.min(100,o.m.length/size*100)}%"></i></div>
  ${full&&(o.y.length||o.m.length)?`<div class="who">${o.y.length?"In: "+names(o.y):""}${o.y.length&&o.m.length?" · ":""}${o.m.length?"Maybe: "+names(o.m):""}</div>`:""}
- ${full?`<div class="who"><button class="btn s w" data-act="delopt" data-t="${esc(t.id)}" data-o="${esc(o.id)}">Remove dates</button></div>`:""}</div>`).join(""):`<div class="empty small">No dates proposed yet.</div>`;
- return `<article class="card trip" id="trip-${esc(t.id)}"><div><span class="tag" style="background:${crewColor(c)}">${esc(c?.name||"WEOM")}</span><h3 style="margin-top:8px">${esc(t.title||"Untitled trip")}</h3><div class="mut">${esc(t.location||"Location TBD")}</div>${t.notes?`<p class="small" style="margin:6px 0 0">${esc(t.notes)}</p>`:""}</div>
+ ${full?`<div class="who"><button class="btn s w" data-act="delopt" data-t="${esc(t.id)}" data-o="${esc(o.id)}">Remove this option</button></div>`:""}</div>`).join(""):`<div class="empty small">No date options yet. Add one below and the crew votes In, Maybe or Out.</div>`;
+ return `<article class="card trip" id="trip-${esc(t.id)}"><div class="thead"><div><span class="tag" style="background:${crewColor(c)}">${esc(c?.name||"WEOM")}</span><h3 style="margin-top:8px">${esc(t.title||"Untitled trip")}</h3><div class="mut">${esc(t.location||"Location TBD")}</div>${t.notes?`<p class="small" style="margin:6px 0 0">${esc(t.notes)}</p>`:""}</div><button class="btn s" data-act="share" data-t="${esc(t.id)}" aria-label="Share trip link">Share ⇪</button></div>
+ ${t.address?`<div class="stay"><div><b>Staying at</b>${esc(t.address)}</div><a class="btn s w" href="${esc(mapsUrl(t.address))}" target="_blank" rel="noopener">Map ↗</a></div>`:""}
  ${full&&!me?`<div class="small"><b>Pick who you are</b> at the top to vote.</div>`:""}
  ${opts}
  <div class="links">${bookLinks(t)}</div>
- ${full?`<details><summary>Propose dates</summary><form data-form="opt" data-t="${esc(t.id)}"><div class="row2"><label>Start<input type="date" name="start" required></label><label>End<input type="date" name="end"></label></div><button class="btn b">Add dates</button></form></details>
- <details><summary>Edit trip and links</summary><form data-form="trip" data-t="${esc(t.id)}">${tripFields(t)}<div class="btns"><button class="btn">Save trip</button><button type="button" class="btn w" data-act="deltrip" data-t="${esc(t.id)}">Delete trip</button></div></form></details>`:`<a class="btn s w" href="#planner" style="align-self:start">Vote on dates →</a>`}
+ ${full?`<details${r.length?"":" open"}><summary>${r.length?"Add another date option":"Add a date option"}</summary><form data-form="opt" data-t="${esc(t.id)}"><p class="small mut" style="margin:4px 0 0">Each option goes up for a vote. Add as many as you like; the best one rises to the top.</p>${calHtml(t.id)}<button class="btn b">Add option for a vote</button></form></details>
+ <details><summary>Edit trip and links</summary><form data-form="trip" data-t="${esc(t.id)}">${tripFields(t)}<div class="btns"><button class="btn">Save trip</button><button type="button" class="btn w" data-act="deltrip" data-t="${esc(t.id)}">Delete trip</button></div></form></details>`:`<a class="btn s w" href="#trip/${esc(t.id)}" style="align-self:start">Vote on dates →</a>`}
  </article>`}
 
 function tripFields(t={}){const L=t.links||{};return `<label>Trip name<input name="title" required value="${esc(t.title||"")}" placeholder="Spring ride to the coast"></label>
  <div class="row2"><label>Crew<select name="crew">${S.crews.map(c=>`<option value="${esc(c.id)}"${c.id===t.crew?" selected":""}>${esc(c.name)}</option>`).join("")}</select></label><label>Where<input name="location" value="${esc(t.location||"")}" placeholder="Town, state"></label></div>
  <label>Notes<input name="notes" value="${esc(t.notes||"")}" placeholder="Budget, who's driving, house rules"></label>
+ <label>Lodging address <span class="small mut">(if we already have a place)</span><input name="address" value="${esc(t.address||"")}" placeholder="The Park City condo, street address" autocomplete="street-address"></label>
  <div class="row2"><label>Lodging link<input name="lodging" type="url" value="${esc(L.lodging||"")}" placeholder="https://airbnb.com/…"></label><label>Tee times link<input name="tee" type="url" value="${esc(L.tee||"")}" placeholder="https://…"></label><label>Lift tickets link<input name="lift" type="url" value="${esc(L.lift||"")}" placeholder="https://…"></label><label>Gear drop link<input name="gear" type="url" value="${esc(L.gear||"")}" placeholder="Printify product link"></label></div>`}
 
 function meBar(){const me=meId();return `<div class="me"><b>I am</b><select data-act="me" aria-label="Who are you"><option value="">Pick your name</option>${[...S.members].sort(byNum).map(m=>`<option value="${esc(m.id)}"${m.id===me?" selected":""}>#${esc(shownum(m))} ${esc(m.name)}</option>`).join("")}</select><span class="note">Saved on this device. Your votes show under your name.</span></div>`}
@@ -163,7 +190,8 @@ crew(c){const ms=S.members.filter(m=>(m.crews||[]).includes(c.id)).sort(byNum),t
  <div class="card" style="margin-top:18px"><details><summary>Start a ${esc(c.name)} trip</summary><form data-form="newtrip">${tripFields({crew:c.id})}<button class="btn">Create trip</button></form></details></div></div></section>
  <section class="band" style="background:var(--soft)"><div class="wrap"><div class="sec"><h2>Crew roster</h2><span class="mut small">Add guys to this crew from the roster page.</span></div><div class="grid">${ms.map(jersey).join("")||emptyMsg("Nobody on this crew yet.")}</div>
  <details style="margin-top:18px"><summary>Edit crew</summary><form data-form="crew" data-c="${esc(c.id)}" style="max-width:640px">${crewFields(c)}<div class="btns"><button class="btn">Save crew</button><button type="button" class="btn w" data-act="delcrew" data-c="${esc(c.id)}">Delete crew</button></div></form></details></div></section>`},
-planner(){return `<section class="band"><div class="wrap"><div class="sec"><div><h2>Trip planner</h2><p class="mut" style="margin:6px 0 0">Propose dates, mark In, Maybe or Out. Best dates rise to the top for everyone.</p></div></div>${meBar()}
+trip(id){const t=S.trips.find(t=>t.id===id);return `<section class="band"><div class="wrap" style="max-width:720px">${meBar()}<div class="sec"><a class="btn s w" href="#planner">← All trips</a></div>${t?tripCard(t,true):emptyMsg(S.trips.length?"That trip was deleted or the link is wrong.":"Loading trip…")}</div></section>`},
+planner(){return `<section class="band"><div class="wrap"><div class="sec"><div><h2>Trip planner</h2><p class="mut" style="margin:6px 0 0">Add date options for each trip, then everyone marks In, Maybe or Out. Best dates rise to the top. Tap Share to send a trip to the group text.</p></div></div>${meBar()}
  <div class="card" style="margin-bottom:22px"><details><summary>New trip</summary><form data-form="newtrip">${tripFields({crew:S.crews[0]?.id})}<button class="btn">Create trip</button></form></details></div>
  <div class="grid wide">${S.trips.map(t=>tripCard(t,true)).join("")||emptyMsg("No trips yet.")}</div></div></section>`},
 roster(){const ms=[...S.members].sort(byNum),sample=ms.some(m=>m.sample);
@@ -183,13 +211,13 @@ const memberFields=m=>`<div class="row2"><label>Name<input name="name" required 
 const crewFields=c=>`<div class="row2"><label>Crew name<input name="name" required value="${esc(c.name||"")}" placeholder="FISHEOM"></label><label>What they do<select name="sport">${Object.entries(SPORTS).map(([k,l])=>`<option value="${k}"${c.sport===k?" selected":""}>${l}</option>`).join("")}</select></label></div><label>One-liner<input name="blurb" value="${esc(c.blurb||"")}"></label><label>Colour<select name="color">${Object.keys(COLORS).filter(k=>CNAME[k]||c.color===k).map(k=>`<option value="${k}"${c.color===k?" selected":""}>${CNAME[k]||k}</option>`).join("")}</select></label>`;
 function crestSvg(){return `<svg class="crest" viewBox="0 0 560 662" role="img" aria-label="WEOM dodo crest, motto Ridicule Terribilis"><image href="${CREST}" width="560" height="662"/><path id="rib" d="M116 571 Q280 493 444 571" fill="none"/><text font-family="Alfa Slab One,Georgia,serif" font-size="24" letter-spacing="1.5" fill="#141414" text-anchor="middle"><textPath href="#rib" startOffset="50%">RIDICULE TERRIBILIS</textPath></text></svg>`}
 
-function route(){const h=location.hash.slice(1)||"home";if(h==="planner"||h==="roster"||h==="gear"||h==="home")return{v:h};if(h==="add-crew")return{v:"addcrew"};const c=S.crews.find(c=>slug(c)===h);if(c)return{v:"crew",c};return{v:"home"}}
-function renderNav(){const r=route(),cur=location.hash.slice(1)||"home";const tabs=[["home","Home"],...[...S.crews].map(c=>[slug(c),c.name]),["add-crew","+ Crew"],["roster","Roster"],["planner","Planner"],["gear","Gear"]];
+function route(){const h=location.hash.slice(1)||"home";if(h.startsWith("trip/"))return{v:"trip",id:decodeURIComponent(h.slice(5))};if(h==="planner"||h==="roster"||h==="gear"||h==="home")return{v:h};if(h==="add-crew")return{v:"addcrew"};const c=S.crews.find(c=>slug(c)===h);if(c)return{v:"crew",c};return{v:"home"}}
+function renderNav(){let r=route(),cur=location.hash.slice(1)||"home";const tabs=[["home","Home"],...[...S.crews].map(c=>[slug(c),c.name]),["add-crew","+ Crew"],["roster","Roster"],["planner","Planner"],["gear","Gear"]];if(r.v==="trip")cur="planner";
  $("#nav").innerHTML=`<a class="brand" href="#home"><img src="${CREST}" alt="">WEOM</a>`+tabs.map(([h,l])=>`<a class="t${h===cur||(r.v==="home"&&h==="home"&&cur!=="home"&&!S.crews.some(c=>slug(c)===cur))?" on":""}" href="#${h}">${esc(l)}</a>`).join("")}
 function render(force){const a=document.activeElement;if(!force&&a&&app.contains(a)&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)&&a.dataset.act!=="me"){dirty=true;return}
  const open=[...app.querySelectorAll("details[open]")].map(d=>d.querySelector("form")?.dataset.form+(d.querySelector("form")?.dataset.t||d.querySelector("form")?.dataset.m||""));
  dirty=false;if(!S.ready&&S.dbOk!==false){renderNav();app.innerHTML='<section class="band"><p class="mut">Loading the clubhouse…</p></section>';return}S.crews.sort((a,b)=>(a.order??99)-(b.order??99)||String(a.name).localeCompare(b.name));S.trips.sort((a,b)=>(b.created||0)-(a.created||0));renderNav();const r=route();
- let html=r.v==="crew"?V.crew(r.c):V[r.v]();if(S.dbOk===false)html=`<div class="band" style="background:var(--gold);color:var(--k);padding-block:12px"><b>Shared data is offline.</b> <a href="/login">Sign in</a> to see and save the crew's plans.</div>`+html;
+ let html=r.v==="crew"?V.crew(r.c):r.v==="trip"?V.trip(r.id):V[r.v]();if(S.dbOk===false)html=`<div class="band" style="background:var(--gold);color:var(--k);padding-block:12px"><b>Shared data is offline.</b> <a href="/login">Sign in</a> to see and save the crew's plans.</div>`+html;
  app.innerHTML=html;app.querySelectorAll("details").forEach(d=>{const f=d.querySelector("form");if(f&&open.includes(f.dataset.form+(f.dataset.t||f.dataset.m||"")))d.open=true})}
 app.addEventListener("focusout",()=>setTimeout(()=>{if(dirty&&!app.contains(document.activeElement)||dirty&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName))render()},50));
 addEventListener("hashchange",()=>{render(true);scrollTo(0,0)});
@@ -197,8 +225,9 @@ addEventListener("hashchange",()=>{render(true);scrollTo(0,0)});
 const fd=f=>Object.fromEntries(new FormData(f));
 app.addEventListener("submit",async e=>{e.preventDefault();const f=e.target,k=f.dataset.form,d=fd(f);document.activeElement?.blur();
  if(k==="newtrip"||k==="trip"){const id=f.dataset.t||uid(),old=S.trips.find(t=>t.id===id)||{};const L={};for(const x of["lodging","tee","lift","gear"])if(okUrl(d[x]))L[x]=okUrl(d[x]);
-  if(await save("trips/"+id,{title:d.title.trim(),crew:d.crew,location:(d.location||"").trim(),notes:(d.notes||"").trim(),links:L,created:old.created||Date.now()})){toast(k==="trip"?"Trip saved":"Trip created");if(k==="newtrip")location.hash="planner"}}
- else if(k==="opt"){if(d.end&&d.end<d.start)return toast("End is before start");if(await save(`trips/${f.dataset.t}/options/${uid()}`,{start:d.start,end:d.end||d.start}))toast("Dates added")}
+  const obj={title:d.title.trim(),crew:d.crew,location:(d.location||"").trim(),notes:(d.notes||"").trim(),address:(d.address||"").trim(),links:L,created:old.created||Date.now()};
+  if(await save("trips/"+id,obj)){if(!S.trips.some(t=>t.id===id))S.trips.push({id,...obj});toast(k==="trip"?"Trip saved":"Trip created. Add date options, then tap Share.");if(k==="newtrip")location.hash="trip/"+id}}
+ else if(k==="opt"){if(!d.start)return toast("Tap the first day on the calendar");if(d.end&&d.end<d.start)return toast("End is before start");if(await save(`trips/${f.dataset.t}/options/${uid()}`,{start:d.start,end:d.end||d.start})){const c=CAL[f.dataset.t];if(c){c.start=c.end=""}toast("Option added. The crew can vote now.");render(true)}}
  else if(k==="member"){const id=f.dataset.m||uid(),num=(d.number||"").trim();if(num&&S.members.some(m=>String(m.number)===num&&m.id!==id))return toast("Number "+num+" is taken");
   if(await save("members/"+id,{name:d.name.trim(),number:num,crews:new FormData(f).getAll("crews")}))toast(f.dataset.m?"Saved":"Welcome"+(num?", #"+num:""))}
  else if(k==="newcrew"||k==="crew"){const id=f.dataset.c||d.name.trim().toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||uid(),old=crewById(id);if(!f.dataset.c&&old)return toast("That crew exists");
@@ -206,6 +235,10 @@ app.addEventListener("submit",async e=>{e.preventDefault();const f=e.target,k=f.
  else if(k==="store"){if(d.storeUrl&&!okUrl(d.storeUrl))return toast("Use an https:// link");if(await save("config/site",{...S.config,storeUrl:okUrl(d.storeUrl)}))toast("Store link saved")}});
 app.addEventListener("change",e=>{if(e.target.dataset.act==="me"){ls.set("weom-me",e.target.value);render(true)}});
 app.addEventListener("click",async e=>{const b=e.target.closest("button[data-act]");if(!b)return;const a=b.dataset.act;
+ if(a==="share"){const t=S.trips.find(x=>x.id===b.dataset.t);if(t)shareTrip(t);return}
+ if(a==="calnav"||a==="calday"){const c=calState(b.dataset.t);if(a==="calnav"){const m=new Date(c.y,c.m+Number(b.dataset.d),1);c.y=m.getFullYear();c.m=m.getMonth()}
+  else{const k=b.dataset.day;if(!c.start||c.end)c.start=k,c.end="";else if(k<c.start)c.start=k;else c.end=k}
+  const el=b.closest(".cal");if(el)el.outerHTML=calHtml(b.dataset.t);return}
  if(a==="vote"){const me=meId();if(!me)return toast("Pick your name first");const cur=S.avail[b.dataset.t]?.[me]?.v||{},v={...cur};v[b.dataset.o]=cur[b.dataset.o]===b.dataset.v?null:b.dataset.v;if(!v[b.dataset.o])delete v[b.dataset.o];
   S.avail[b.dataset.t]={...(S.avail[b.dataset.t]||{}),[me]:{v}};render(true);await save(`trips/${b.dataset.t}/avail/${me}`,{v});return}
  const key=a+(b.dataset.t||"")+(b.dataset.o||"")+(b.dataset.m||"")+(b.dataset.c||"");if(armed!==key){armed=key;b.textContent="Tap again to confirm";setTimeout(()=>{if(armed===key)armed=null},3000);return}armed=null;
