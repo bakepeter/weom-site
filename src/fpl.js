@@ -125,6 +125,10 @@ async function fullSync(env, db, st, now) {
     await writeLive(env, db, st, gw, teams, live, now, false, prov);
     const nm = await names(env, db, st, gw).catch(() => ({}));
     await db.putDoc(env, "fpl", "meta/matches", matchesDoc(gw, rawGw, nm, now, prov), "cron");
+    if (st.modelGw !== gw || !st.modelAt || now - st.modelAt >= 6 * 60 * 60e3) {
+      st.modelAt = now; // set first so a failure doesn't retry every run
+      await modelSync(env, db, st, gw, rawGw, now).catch((e) => { st.modelError = String(e.message || e).slice(0, 200); });
+    }
   }
   const meta = (await db.getDoc(env, "fpl", "meta/league")) || {};
   const allDone = fx.filter((f) => f.gw === gw).every((f) => f.done);
@@ -164,7 +168,7 @@ async function writeLive(env, db, st, gw, teams, live, now, isLive, prov = new M
       gross += p * m;
       if (m > 0 && s.minutes > 0) played++;
       if (m >= 2) cap = nm[el] || String(el);
-      return [nm[el] || String(el), p, m, s.minutes || 0];
+      return [nm[el] || String(el), p, m, s.minutes || 0, el];
     });
     out[t.entry] = { team: t.team, player: t.player, gross, hits: pk.cost, net: gross - pk.cost, total: (t.total || 0), played, cap, picks };
   }
@@ -271,4 +275,84 @@ async function fixturesSync(env, db, st, now) {
   const fx = all.filter((f) => f.event && f.event >= from && f.event < from + 8)
     .map((f) => [f.event, f.team_h, f.team_a, f.team_h_difficulty, f.team_a_difficulty, f.kickoff_time, f.team_h_score, f.team_a_score, f.finished_provisional ? 1 : 0]);
   await db.putDoc(env, "fpl", "meta/fixtures", { updated: new Date(now).toISOString(), from, teams, gws, fx }, "cron");
+}
+
+// meta/hsmodel: what the Live tab's hot shot odds simulation needs.
+// Per-player rates come from FPL's own season data (xG, xA, saves, starts...).
+// Match strength comes from bookmaker odds (h2h + over/under 2.5) when an
+// ODDS_API_KEY (the-odds-api.com, free tier) is set; otherwise from each
+// team's season xG for/against. The page runs the Monte Carlo itself.
+async function modelSync(env, db, st, gw, rawGw, now) {
+  const b = await fpl("bootstrap-static/");
+  const own = new Set();
+  for (const pk of Object.values(st.picks?.by || {})) for (const [el] of pk.picks) own.add(el);
+  const gp = Math.max(1, b.events.filter((e) => e.finished).length);
+  const num = (v) => Number(v) || 0, r2 = (v) => Math.round(v * 1000) / 1000;
+  const T = {};
+  for (const e of b.elements) {
+    const t = (T[e.team] ||= { xg: 0, xgc: 0, m: 0 });
+    t.xg += num(e.expected_goals);
+    if (e.minutes > 0) { t.xgc += num(e.expected_goals_conceded); t.m += e.minutes; }
+  }
+  const teams = {};
+  for (const [id, t] of Object.entries(T)) teams[id] = { f: r2(t.xg / gp), a: r2(t.m ? (t.xgc / (t.m / 90)) : 1.4) };
+  const el = {};
+  for (const e of b.elements) {
+    if (!own.has(e.id)) continue;
+    const per90 = (k) => (e.minutes >= 270 ? r2(num(e[k]) * 90 / e.minutes) : 0);
+    el[e.id] = [e.team, e.element_type, r2(Math.min(1, e.starts / gp)), per90("expected_goals"), per90("expected_assists"),
+      per90("saves"), per90("defensive_contribution"), r2(e.starts ? e.bonus / e.starts : 0),
+      e.chance_of_playing_this_round ?? (e.status === "a" ? 100 : e.status === "d" ? 50 : 0), num(e.ep_this)];
+  }
+  const fx = {};
+  let src = "fpl";
+  const open = rawGw.filter((f) => !f.finished_provisional);
+  if (env.ODDS_API_KEY && open.length) {
+    try {
+      const r = await fetch(`https://api.the-odds-api.com/v4/sports/soccer_epl/odds/?regions=uk&markets=h2h,totals&oddsFormat=decimal&apiKey=${env.ODDS_API_KEY}`);
+      if (!r.ok) throw new Error("odds " + r.status);
+      const games = await r.json();
+      const tid = (n) => teamId(b.teams, n);
+      for (const f of open) {
+        const g = games.find((x) => tid(x.home_team) === f.team_h && tid(x.away_team) === f.team_a);
+        if (!g) continue;
+        const o = oddsOf(g);
+        if (o) { fx[f.id] = o; src = "odds"; }
+      }
+    } catch (e) { st.oddsError = String(e.message || e).slice(0, 200); }
+  }
+  await db.putDoc(env, "fpl", "meta/hsmodel", { gw, updated: new Date(now).toISOString(), src, gp, teams, fx, el }, "cron");
+  st.modelGw = gw;
+}
+
+// Match a bookmaker team name ("Brighton and Hove Albion") to an FPL team id.
+const ALIAS = { "manchester city": "man city", "manchester united": "man utd", "tottenham hotspur": "spurs", "nottingham forest": "nott'm forest",
+  "wolverhampton wanderers": "wolves", "brighton and hove albion": "brighton", "newcastle united": "newcastle", "west ham united": "west ham",
+  "leeds united": "leeds", "afc bournemouth": "bournemouth", "sheffield united": "sheffield utd", "ipswich town": "ipswich", "leicester city": "leicester",
+  "luton town": "luton", "norwich city": "norwich", "west bromwich albion": "west brom", "coventry city": "coventry", "hull city": "hull",
+  "stoke city": "stoke", "swansea city": "swansea", "cardiff city": "cardiff", "queens park rangers": "qpr", "middlesbrough": "middlesbrough" };
+function teamId(teams, name) {
+  const n = String(name).toLowerCase().replace(/&/g, "and").trim(), a = ALIAS[n] || n;
+  const hit = teams.find((t) => t.name.toLowerCase() === a) || teams.find((t) => t.name.toLowerCase() === n) ||
+    teams.find((t) => a.startsWith(t.name.toLowerCase()) || t.name.toLowerCase().startsWith(a.split(" ")[0]));
+  return hit?.id ?? null;
+}
+// Average no-vig probabilities across bookmakers: home/draw/away and over 2.5 goals.
+function oddsOf(g) {
+  let h = 0, d = 0, a = 0, n = 0, o = 0, m = 0;
+  for (const bk of g.bookmakers || []) {
+    for (const mk of bk.markets || []) {
+      if (mk.key === "h2h") {
+        const p = (nm) => 1 / (mk.outcomes.find((x) => x.name === nm)?.price || Infinity);
+        const ph = p(g.home_team), pa = p(g.away_team), pd = p("Draw"), s = ph + pa + pd;
+        if (ph && pa && pd) { h += ph / s; a += pa / s; d += pd / s; n++; }
+      } else if (mk.key === "totals") {
+        const ov = mk.outcomes.find((x) => x.name === "Over" && x.point === 2.5), un = mk.outcomes.find((x) => x.name === "Under" && x.point === 2.5);
+        if (ov && un) { o += (1 / ov.price) / (1 / ov.price + 1 / un.price); m++; }
+      }
+    }
+  }
+  if (!n) return null;
+  const r = (v) => Math.round(v * 1000) / 1000;
+  return { h: r(h / n), d: r(d / n), a: r(a / n), o: m ? r(o / m) : null };
 }

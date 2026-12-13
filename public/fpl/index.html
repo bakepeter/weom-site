@@ -101,7 +101,7 @@ footer{background:var(--k);color:#fff;text-align:center;padding:28px 16px}footer
 .cmpbox{margin-bottom:18px}.cmpbox select,.card>select[data-cmp]{font:inherit;padding:10px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px;width:100%}.cmpgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}.cmpn{font-size:32px;font-weight:700;margin:6px 0}.picks li.same{opacity:.55}.picks li.dif span{font-weight:700}
 .benchhd{margin:12px 0 0;padding-top:8px;border-top:3px solid var(--ink);font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mut,#666)}.benchhd+.picks{margin-top:4px}
 #lbox{position:fixed;inset:0;z-index:9999;background:rgba(10,14,12,.94);display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 12px)}.lbbar{display:flex;justify-content:flex-end;gap:8px}.lbimg{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;padding:12px 0}.lbimg img{max-width:100%;max-height:100%;object-fit:contain;background:#fff;border-radius:12px}
-.hw{margin:0 0 14px;padding:14px 16px;border-color:var(--red)}.lrow .rk .mv{display:block;font-family:inherit;font-size:11px;line-height:1.1}
+.hw{margin:0 0 14px;padding:14px 16px;border-color:var(--red)}.hw .hp{font-size:16px;white-space:nowrap}.hw .hp.hi{color:var(--red)}.hw li{align-items:center;gap:8px}.lrow .rk .mv{display:block;font-family:inherit;font-size:11px;line-height:1.1}
 .picks{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:4px}.picks li{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0}
 .standings{padding:6px 14px}
 .sdet{border-bottom:2px solid var(--soft)}.sdet:last-child{border-bottom:0}.sdet>summary.srow{border-bottom:0;list-style:none;cursor:pointer}.sdet>summary::-webkit-details-marker{display:none}.sdet>summary::marker{content:none}.sdet>summary::before{content:none;display:none}
@@ -156,18 +156,96 @@ function hero(){
   const m=S.meta;if(m){const bits=[];if(m.live)bits.push('LIVE: GW'+m.liveGw+' scores update every minute');else if(m.gw)bits.push('GW'+m.gw+' done');if(m.nextDeadline)bits.push('GW'+(m.nextGw||m.gw+1)+' deadline '+fmtDT(m.nextDeadline));$('#lede').textContent=bits.join(' · ')+'. Lowest score each gameweek takes the hot shot.'}
 }
 
+// Hot shot odds: Monte Carlo over every starter still to play (shared players score
+// the same for everyone). Match goal rates come from bookmaker odds when the sync has
+// them, else from each team's season xG; player rates from FPL season data.
+const HS={key:null,out:null,lam:{}};
+function pois(l){const L=Math.exp(-l);let k=0,p=1;do{k++;p*=Math.random()}while(p>L);return k-1}
+function oddsLam(o){const k=JSON.stringify(o);if(HS.lam[k])return HS.lam[k];
+  const pmf=l=>{const a=[Math.exp(-l)];for(let i=1;i<11;i++)a[i]=a[i-1]*l/i;return a};
+  const grid=[];for(let l=0.2;l<=3.6;l+=0.05)grid.push([l,pmf(l)]);
+  const tO=o.o??0.53;let best=[1.4,1.1],be=1e9;
+  for(const[lh,ph]of grid)for(const[la,pa]of grid){let w=0,d=0,un=0;
+    for(let i=0;i<11;i++)for(let j=0;j<11;j++){const q=ph[i]*pa[j];if(i>j)w+=q;else if(i===j)d+=q;if(i+j<3)un+=q}
+    const e=(w-o.h)**2+(d-o.d)**2+(1-un-tO)**2;if(e<be){be=e;best=[lh,la]}}
+  return HS.lam[k]=best}
+function hsOdds(rows){
+  const M=S.hsmodel,X=S.matches,L=S.live;
+  if(!M||!X||!L||M.gw!==L.gw||X.gw!==L.gw)return null;
+  const key=[L.updated,M.updated,X.updated].join('|');if(HS.key===key)return HS.out;
+  const T=M.teams||{},tv=Object.values(T),lg=tv.reduce((s,t)=>s+t.f,0)/Math.max(1,tv.length)||1.35;
+  const fxBy={};for(const f of X.list){if(f.done)continue;(fxBy[f.h]||=[]).push(f);(fxBy[f.a]||=[]).push(f)}
+  const rem=t=>t.picks.filter(p=>p[2]>0&&p[4]&&M.el[p[4]]&&fxBy[M.el[p[4]][0]]);
+  if(rows.some(t=>t.picks.some(p=>!p[4])))return null;
+  const R=new Map(rows.map(t=>[t.entry,rem(t)]));
+  const els=new Map();for(const r of R.values())for(const p of r)els.set(p[4],p);
+  const fxs=new Map();for(const[el]of els)for(const f of fxBy[M.el[el][0]])fxs.set(f.id,f);
+  const lam=new Map();for(const f of fxs.values()){let lh,la;
+    if(M.fx?.[f.id])[lh,la]=oddsLam(M.fx[f.id]);
+    else{const h=T[f.h]||{f:lg,a:lg},a=T[f.a]||{f:lg,a:lg};lh=h.f*a.a/lg*1.08;la=a.f*h.a/lg*0.92}
+    const r=f.started?Math.max(0.02,(93-f.min)/93):1;lam.set(f.id,[lh*r,la*r,r])}
+  const D={xg:[0,0,.05,.15,.35],xa:[0,.02,.07,.15,.12],gp:[0,10,6,5,4],cs:[0,4,4,1,0]};
+  const tail=(l,k)=>{let p=Math.exp(-l),c=p;for(let i=1;i<k;i++){p*=l/i;c+=p}return 1-c};
+  const E=[...els.keys()].map(el=>{const e=M.el[el],[tm,pos,st,xg,xa,sv,dc,bn,cop]=e,f=T[tm]?.f||lg;
+    return{el,tm,pos,st:st||0.5,xg:xg||D.xg[pos],xa:xa||D.xa[pos],sv,bn,av:(cop??100)/100,dcp:pos===1?0:tail(dc*0.9,pos===2?10:12),tf:Math.max(0.6,f),pm:els.get(el)[3],fx:fxBy[tm]}});
+  const N=10000,lose=new Map(rows.map(t=>[t.entry,0])),pts=new Map();
+  for(let it=0;it<N;it++){
+    const G=new Map();for(const[id,[lh,la]]of lam)G.set(id,[pois(lh),pois(la)]);
+    for(const e of E){let tot=0;
+      for(const f of e.fx){const g=G.get(f.id);if(!g)continue;const home=f.h===e.tm,gf=home?g[0]:g[1],ga=home?g[1]:g[0],r=lam.get(f.id)[2];
+        let frac,app=0,full;
+        if(f.started){const fm=f.min||0,gaNow=(home?f.as:f.hs)||0;
+          if(e.pm>0&&e.pm<fm-3)continue; // already subbed off
+          if(e.pm===0){if(Math.random()>0.3*r)continue;frac=0.25*r}else frac=r;
+          const end=e.pm+frac*93;if(e.pm<60&&end>=60)app=1;
+          let x=app;const cn=e.pm>=60&&gaNow===0,ce=end>=60&&gaNow+ga===0;x+=(ce-cn)*D.cs[e.pos];
+          if(e.pos<=2)x-=Math.floor((gaNow+ga)/2)-Math.floor(gaNow/2);
+          for(let i=0;i<gf;i++){const u=Math.random();if(u<Math.min(.9,e.xg*frac/e.tf))x+=D.gp[e.pos];else if(u<Math.min(.95,(e.xg+e.xa)*frac/e.tf))x+=3}
+          tot+=x;continue}
+        const u=Math.random();
+        if(u<e.av*e.st){full=Math.random()<0.88;frac=full?0.88:0.45;app=full?2:1}
+        else if(u<e.av*(e.st+(1-e.st)*0.45)){frac=0.2;app=1;full=false}
+        else continue;
+        let x=app,sc=0;
+        for(let i=0;i<gf;i++){const v=Math.random();if(v<Math.min(.9,e.xg*frac/e.tf)){x+=D.gp[e.pos];sc++}else if(v<Math.min(.95,(e.xg+e.xa)*frac/e.tf)){x+=3;sc++}}
+        if(full){if(ga===0)x+=D.cs[e.pos];if(e.pos<=2)x-=Math.floor(ga/2)}
+        if(e.pos===1&&e.sv)x+=Math.floor(pois(e.sv*frac)/3);
+        if(full&&Math.random()<e.dcp)x+=2;
+        if(Math.random()<(sc||(full&&ga===0&&e.pos<=2)?0.55:Math.min(0.25,e.bn/2)))x+=1+Math.floor(Math.random()*3);
+        if(Math.random()<0.1*frac)x-=1;
+        tot+=x}
+      pts.set(e.el,tot)}
+    let lo=Infinity;const sc=new Map();
+    for(const t of rows){let g=t.gross;for(const p of R.get(t.entry))g+=(pts.get(p[4])||0)*p[2];sc.set(t.entry,g);if(g<lo)lo=g}
+    for(const[e,g]of sc)if(g===lo)lose.set(e,lose.get(e)+1)}
+  // Locked (Peter's rule): the trailing team's players left are all also left, at the same
+  // or higher multiplier, for everyone level or above them; anyone with extra players left
+  // needs a 2-point cushion per extra player (cards, goals conceded).
+  const lo=Math.min(...rows.map(t=>t.gross)),lock=new Set();
+  for(const z of rows.filter(t=>t.gross===lo)){const rz=R.get(z.entry);
+    if(rows.every(t=>{if(t===z)return true;const rt=R.get(t.entry);
+      if(!rz.every(p=>rt.some(q=>q[4]===p[4]&&q[2]>=p[2])))return false;
+      const extra=rt.filter(q=>!rz.some(p=>p[4]===q[4])).length;return t.gross-z.gross>=2*extra}))lock.add(z.entry)}
+  const p={};for(const[e,n]of lose)p[e]=n/N;
+  HS.key=key;return HS.out={p,lock,src:M.src,live:[...R.values()].some(r=>r.length)}}
 function vHotWatch(rows,live){
   if(rows.length<2)return '';
   const fc={};rows.forEach(t=>{const f=first(t.player);fc[f]=(fc[f]||0)+1});
   const nm=t=>{const f=first(t.player),l=String(t.player||'').split(' ').slice(-1)[0];return fc[f]>1&&l&&l!==f?f+' '+l[0]+'.':f};
-  const left=t=>t.picks.filter(p=>p[2]>0&&!(p[3]>0)).length;
+  let O=null;try{O=hsOdds(rows)}catch(e){O=null}
+  const openT=new Set((S.matches?.gw===S.live?.gw?S.matches.list:[]).filter(f=>!f.done).flatMap(f=>[f.h,f.a])),EL=S.hsmodel?.el||{};
+  const left=t=>t.picks.filter(p=>p[2]>0&&(p[4]&&EL[p[4]]?openT.has(EL[p[4]][0]):!(p[3]>0))).length;
   const asc=[...rows].sort((a,b)=>a.gross-b.gross||left(b)-left(a));
   const lo=asc[0].gross,next=asc.find(t=>t.gross>lo);
   const zone=asc.filter(t=>t.gross===lo);
-  const show=asc.slice(0,Math.max(4,zone.length+1));
+  const odds=O&&O.live;
+  const show=asc.filter((t,i)=>i<Math.max(4,zone.length+1)||(odds&&O.p[t.entry]>=0.03));
+  const pc=v=>v>=0.995?'&gt;99%':v<0.01?'&lt;1%':Math.round(v*100)+'%';
   const line=t=>{let r;if(t.gross===lo)r=next?`<b class="dn">needs ${next.gross-lo+1}</b> to clear`:`<b class="dn">all level</b>`;else r=`<b class="up">+${t.gross-lo}</b> clear`;
+    if(odds){const lk=O.lock.has(t.entry),v=O.p[t.entry]||0;r=`<b class="hp${lk||v>=0.5?' hi':''}">${lk?'🔒 Locked':pc(v)}</b> <span class="note">${t.gross===lo?(next?'needs '+(next.gross-lo+1):'level'):'+'+(t.gross-lo)}</span>`}
     return `<li><span>${t.gross===lo?'🥃 ':''}${esc(nm(t))} <span class="note">${esc(t.gross)} pts · ${left(t)} to play</span></span><span class="small">${r}</span></li>`};
-  return `<div class="card hw"><h3 style="margin:0">${live?'Hot shot watch':'Hot shot so far'}</h3><p class="note" style="margin:4px 0 0">Lowest gross score drinks (hits don't count; ties all drink).</p><ul class="picks">${show.map(line).join('')}</ul></div>`}
+  const sub=odds?`Chance of drinking, from 10,000 sims of players left (${O.src==='odds'?'bookmaker odds':'FPL xG'}). Ties all drink; hits don't count.`:`Lowest gross score drinks (hits don't count; ties all drink).`;
+  return `<div class="card hw"><h3 style="margin:0">${live?'Hot shot watch':'Hot shot so far'}</h3><p class="note" style="margin:4px 0 0">${sub}</p><ul class="picks">${show.map(line).join('')}</ul></div>`}
 function vLive(){
   const L=S.live;
   if(!L)return `<section class="band"><div class="wrap"><div class="empty">${S.loaded?'Live scores show up after the next sync.':'Loading…'}</div></div></section>`;
@@ -448,6 +526,7 @@ render();
   db.doc('meta/matches').onSnapshot(s=>{S.matches=s.exists?s.data():null;render()},fail);
   db.doc('meta/fixtures').onSnapshot(s=>{S.fix=s.exists?s.data():null;render()},fail);
   db.doc('meta/tips').onSnapshot(s=>{S.tips=s.exists?s.data():null;render()},fail);
+  db.doc('meta/hsmodel').onSnapshot(s=>{S.hsmodel=s.exists?s.data():null;render()},()=>{});
   db.doc('meta/live').onSnapshot(s=>{S.live=s.exists?s.data():null;render()},fail);
   db.doc('meta/rules').onSnapshot(s=>{S.rules=s.exists?s.data():null;render()},fail);
   const subd=new Set();
