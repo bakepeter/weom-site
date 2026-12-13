@@ -101,6 +101,7 @@ footer{background:var(--k);color:#fff;text-align:center;padding:28px 16px}footer
 .cmpbox{margin-bottom:18px}.cmpbox select,.card>select[data-cmp]{font:inherit;padding:10px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px;width:100%}.cmpgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}.cmpn{font-size:32px;font-weight:700;margin:6px 0}.picks li.same{opacity:.55}.picks li.dif span{font-weight:700}
 .benchhd{margin:12px 0 0;padding-top:8px;border-top:3px solid var(--ink);font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mut,#666)}.benchhd+.picks{margin-top:4px}
 #lbox{position:fixed;inset:0;z-index:9999;background:rgba(10,14,12,.94);display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 12px)}.lbbar{display:flex;justify-content:flex-end;gap:8px}.lbimg{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;padding:12px 0}.lbimg img{max-width:100%;max-height:100%;object-fit:contain;background:#fff;border-radius:12px}
+.match .odds{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px;margin-top:8px;font-size:13px;color:var(--mut)}.match .odds b{color:var(--ink)}.match .odds .fav{background:var(--soft);border-radius:999px;padding:0 8px}
 .hw{margin:0 0 14px;padding:14px 16px;border-color:var(--red)}.hw .hp{font-size:16px;white-space:nowrap}.hw .hp.hi{color:var(--red)}.hw li{align-items:center;gap:8px}.lrow .rk .mv{display:block;font-family:inherit;font-size:11px;line-height:1.1}
 .picks{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:4px}.picks li{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0}
 .standings{padding:6px 14px}
@@ -286,10 +287,12 @@ function vMatches(rows){
     const sc=f.started?`${esc(f.hs??0)} – ${esc(f.as??0)}`:'v';
     const body=f.started?`<div class="mgrid">${list('Goals',f.goals,f,n)}${list('Assists',f.assists,f,n)}${list('Own goals',f.og,f)}${list('Bonus'+(f.pb?' (provisional)':''),f.bonus,f,v)}${list('Yellow cards',f.yc,f)}${list('Red cards',f.rc,f)}${list('Saves',f.saves,f,v)}${list('Penalties',f.pens,f,x=>x[2]<0?' missed':' saved')}${list('BPS',f.bps,f,v)}${list('Def. contributions',f.dc,f,v)}</div>`:'';
     const head=`<span class="mh">${esc(tn(f.h))}</span><span class="ms">${sc}</span><span class="ma">${esc(tn(f.a))}</span>${st}`;
-    return f.started?`<details class="card match" data-k="m-${esc(f.id)}"${f.started&&!f.done?' open':''}><summary>${head}</summary>${body}</details>`:`<div class="card match"><div class="msum">${head}</div></div>`};
+    const o=!f.started&&S.hsmodel?.gw===M.gw&&S.hsmodel.fx?.[f.id],top=o&&Math.max(o.h,o.d,o.a),pq=(v,t)=>`<span${v===top?' class="fav"':''}>${esc(t)} <b>${Math.round(v*100)}%</b></span>`;
+    const odds=o?`<div class="odds">${pq(o.h,ts(f.h)||'Home')}${pq(o.d,'Draw')}${pq(o.a,ts(f.a)||'Away')}${o.o!=null?`<span>Over 2.5 <b>${Math.round(o.o*100)}%</b></span>`:''}</div>`:'';
+    return f.started?`<details class="card match" data-k="m-${esc(f.id)}"${f.started&&!f.done?' open':''}><summary>${head}</summary>${body}</details>`:`<div class="card match"><div class="msum">${head}</div>${odds}</div>`};
   const sec=(t,xs)=>xs.length?`<h3 style="margin:18px 0 10px">${t}</h3>${xs.map(card).join('')}`:'';
   return `${sec('In play',grp.live)}${sec('Finished',grp.done.reverse())}${sec('Coming up',grp.next)}
-  <p class="note" style="margin-top:12px">Updates every minute during matches. 🦤 = how many Dodo starting XIs have that player. Provisional bonus comes from BPS and counts in live points until FPL confirms it. FT* = full time, points not yet final.</p>`;
+  <p class="note" style="margin-top:12px">Updates every minute during matches. 🦤 = how many Dodo starting XIs have that player. Odds are bookmaker win/draw/loss chances. Provisional bonus comes from BPS and counts in live points until FPL confirms it. FT* = full time, points not yet final.</p>`;
 }
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-lv]');if(!b)return;S.liveView=b.dataset.lv;render(true)});
 function vScorers(rows,L){
