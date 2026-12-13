@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><script src="/shim.js"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><script src="/shim.js"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="manifest" href="/app/manifest.webmanifest"><meta name="theme-color" content="#141414"><link rel="apple-touch-icon" href="/app/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="WEOM"><meta name="apple-mobile-web-app-status-bar-style" content="black">
 <title>WEOM</title>
 <meta name="claude:search" content="Home base for a guys-trip group with a dodo crest and the motto Ridicule Terribilis. Members browse sub-crew tabs for biking, golf, music and skiing, see a numbered roster, propose trip dates and vote on availability so the best dates rank first. Each trip carries lodging, tee time and lift ticket links plus a gear drop link. Bold heraldic red, sky blue and gold, like a club crest or team site.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Work+Sans:wght@400;500;700&display=swap" rel="stylesheet">
@@ -229,4 +229,5 @@ render(true);
  db.collection("trips").onSnapshot(s=>{S.trips=list(s);watchTrips();render()},()=>{});
  db.doc("config/site").onSnapshot(s=>{S.config=s.exists?{...s.data()}:{};render()},()=>{})})();
 }
-</script></body></html>
+</script><script src="/app/app.js" defer></script>
+</body></html>

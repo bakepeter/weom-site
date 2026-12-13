@@ -218,7 +218,7 @@ async function blob(req, env, id) {
   return new Response(obj.body, { headers: h });
 }
 
-const PUBLIC = /^\/(login(\.html)?|shim\.js|favicon\.ico|fpl\/(logo\.png|dodo-fpl-badge[\w.-]*|manifest\.webmanifest|sw\.js|app\.js|icon-[\w-]+\.png|apple-touch-icon\.png))$/;
+const PUBLIC = /^\/(login(\.html)?|shim\.js|favicon\.ico|fpl\/(logo\.png|dodo-fpl-badge[\w.-]*|manifest\.webmanifest|sw\.js|app\.js|icon-[\w-]+\.png|apple-touch-icon\.png)|app\/(manifest\.webmanifest|app\.js|icon-[\w-]+\.png|apple-touch-icon\.png))$/;
 
 export default {
   async fetch(req, env, ctx) {
