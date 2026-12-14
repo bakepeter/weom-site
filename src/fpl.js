@@ -169,15 +169,17 @@ async function names(env, db, st, gw) {
   return n;
 }
 
-// Each player's position (1 GK, 2 DEF, 3 MID, 4 FWD) and club, cached once per gameweek.
+// Each player's position (1 GK, 2 DEF, 3 MID, 4 FWD), club, and 1 if FPL says
+// he won't play this round (0% chance: injured, suspended, out of the squad).
+// Cached for an hour so late team news is picked up.
 async function elInfo(env, db, st, gw) {
-  if (st.elsGw === gw) { const d = await db.getDoc(env, "fpl", "_sync/els"); if (d) return d; }
+  if (st.elsGw === gw && Date.now() - (st.elsAt || 0) < 60 * 60e3) { const d = await db.getDoc(env, "fpl", "_sync/els"); if (d) return d; }
   const b = await fpl("bootstrap-static/");
   const n = {}, e = {};
-  for (const x of b.elements) { n[x.id] = x.web_name; e[x.id] = [x.element_type, x.team]; }
+  for (const x of b.elements) { n[x.id] = x.web_name; e[x.id] = [x.element_type, x.team, x.chance_of_playing_this_round === 0 ? 1 : 0]; }
   await db.putDoc(env, "fpl", "_sync/names", n, "cron");
   await db.putDoc(env, "fpl", "_sync/els", e, "cron");
-  st.namesGw = st.elsGw = gw;
+  st.namesGw = st.elsGw = gw; st.elsAt = Date.now();
   return e;
 }
 
@@ -188,8 +190,9 @@ function clubsDone(raw) {
   return (club) => club != null && !open.has(club);
 }
 
-// FPL automatic substitutions, applied live. A starter is replaced only once
-// his club has finished the gameweek and he got no minutes. The bench is tried
+// FPL automatic substitutions, applied live. A starter is replaced once his
+// club has finished the gameweek and he got no minutes, or early (projected)
+// when FPL already rates him 0% to play and he hasn't come on. The bench is tried
 // in order (GK only for GK), keeping at least 3 DEF, 2 MID, 1 FWD. A bench
 // player whose match is still to come holds the queue, as FPL would wait for him.
 // If the captain doesn't play, the vice-captain takes his multiplier.
@@ -199,7 +202,7 @@ export function autoSubs(pk, mins, info, done) {
   const rows = pk.picks.map(([el, m, vice]) => ({ el, m, vice: !!vice, sub: null }));
   const pos = (r) => info[r.el]?.[0];
   const fin = (r) => done(info[r.el]?.[1]);
-  const out0 = (r) => !(mins(r.el) > 0) && fin(r);
+  const out0 = (r) => !(mins(r.el) > 0) && (fin(r) || info[r.el]?.[2] === 1);
   const xi = rows.slice(0, 11), bench = rows.slice(11);
   if (rows.length !== 15 || pk.chip === "bboost" || bench.some((r) => r.m > 0) || !rows.every(pos)) {
     for (const r of rows) if (r.m > 0 && out0(r)) r.sub = "dnp";
@@ -220,7 +223,7 @@ export function autoSubs(pk, mins, info, done) {
       if ((pos(s) === 1) !== (pos(b) === 1)) continue;
       if (pos(s) !== 1 && pos(b) !== pos(s) && count(pos(s)) - 1 < min[pos(s)]) continue;
       if (mins(b.el) > 0) { pick = j; break; }
-      if (!fin(b)) break; // still to play: wait for him
+      if (!out0(b)) break; // still to play: wait for him
     }
     if (pick < 0) { s.sub = "dnp"; continue; }
     const b = bench[pick];
