@@ -3,8 +3,8 @@
 //   recomputes each team's live score from its cached picks (1-2 FPL calls/min).
 // - Otherwise: a full sync of standings + each team's history once an hour,
 //   and once right after a match window closes.
-// Live scores do not apply automatic subs; the hourly full sync uses FPL's
-// official numbers and corrects them.
+// Live scores apply FPL's automatic subs (and vice-captain cover) as soon as
+// a starter's club has finished its gameweek without him playing.
 
 import { line as hsLine } from "./bets.js";
 
@@ -138,7 +138,7 @@ async function fullSync(env, db, st, now) {
     await loadPicks(st, teams, gw);
     const live = await fpl(`event/${gw}/live/`);
     const prov = provBonus(rawGw);
-    await writeLive(env, db, st, gw, teams, live, now, false, prov);
+    await writeLive(env, db, st, gw, teams, live, now, false, prov, rawGw);
     const nm = await names(env, db, st, gw).catch(() => ({}));
     await db.putDoc(env, "fpl", "meta/matches", matchesDoc(gw, rawGw, nm, now, prov), "cron");
     if (st.modelGw !== gw || !st.modelAt || now - st.modelAt >= 6 * 60 * 60e3) {
@@ -169,38 +169,109 @@ async function names(env, db, st, gw) {
   return n;
 }
 
-// Build meta/live: each team's live gameweek, with every pick.
-async function writeLive(env, db, st, gw, teams, live, now, isLive, prov = new Map()) {
+// Each player's position (1 GK, 2 DEF, 3 MID, 4 FWD) and club, cached once per gameweek.
+async function elInfo(env, db, st, gw) {
+  if (st.elsGw === gw) { const d = await db.getDoc(env, "fpl", "_sync/els"); if (d) return d; }
+  const b = await fpl("bootstrap-static/");
+  const n = {}, e = {};
+  for (const x of b.elements) { n[x.id] = x.web_name; e[x.id] = [x.element_type, x.team]; }
+  await db.putDoc(env, "fpl", "_sync/names", n, "cron");
+  await db.putDoc(env, "fpl", "_sync/els", e, "cron");
+  st.namesGw = st.elsGw = gw;
+  return e;
+}
+
+// Clubs that have no match left this gameweek (all finished, or a blank).
+function clubsDone(raw) {
+  const open = new Set();
+  for (const f of raw || []) if (!f.finished_provisional) { open.add(f.team_h); open.add(f.team_a); }
+  return (club) => club != null && !open.has(club);
+}
+
+// FPL automatic substitutions, applied live. A starter is replaced only once
+// his club has finished the gameweek and he got no minutes. The bench is tried
+// in order (GK only for GK), keeping at least 3 DEF, 2 MID, 1 FWD. A bench
+// player whose match is still to come holds the queue, as FPL would wait for him.
+// If the captain doesn't play, the vice-captain takes his multiplier.
+// Returns [{ el, m, sub }] in display order: the XI first, then the bench.
+// sub: "in" auto-sub in, "out" subbed off, "dnp" didn't play and no sub.
+export function autoSubs(pk, mins, info, done) {
+  const rows = pk.picks.map(([el, m, vice]) => ({ el, m, vice: !!vice, sub: null }));
+  const pos = (r) => info[r.el]?.[0];
+  const fin = (r) => done(info[r.el]?.[1]);
+  const out0 = (r) => !(mins(r.el) > 0) && fin(r);
+  const xi = rows.slice(0, 11), bench = rows.slice(11);
+  if (rows.length !== 15 || pk.chip === "bboost" || bench.some((r) => r.m > 0) || !rows.every(pos)) {
+    for (const r of rows) if (r.m > 0 && out0(r)) r.sub = "dnp";
+    return rows;
+  }
+  // Vice-captain cover (decided on the original XI, before subs).
+  const cap = xi.find((r) => r.m >= 2), vc = xi.find((r) => r.vice);
+  if (cap && vc && out0(cap) && mins(vc.el) > 0) { vc.m = cap.m; cap.m = 1; }
+  const count = (t) => xi.filter((r) => pos(r) === t).length;
+  const min = { 2: 3, 3: 2, 4: 1 };
+  for (let i = 0; i < 11; i++) {
+    const s = xi[i];
+    if (!out0(s)) continue;
+    let pick = -1;
+    for (let j = 0; j < 4; j++) {
+      const b = bench[j];
+      if (!b || b.sub === "in") continue;
+      if ((pos(s) === 1) !== (pos(b) === 1)) continue;
+      if (pos(s) !== 1 && pos(b) !== pos(s) && count(pos(s)) - 1 < min[pos(s)]) continue;
+      if (mins(b.el) > 0) { pick = j; break; }
+      if (!fin(b)) break; // still to play: wait for him
+    }
+    if (pick < 0) { s.sub = "dnp"; continue; }
+    const b = bench[pick];
+    b.m = 1; b.sub = "in";
+    s.m = 0; s.sub = "out";
+    xi[i] = b; bench[pick] = s;
+  }
+  return [...xi, ...bench];
+}
+
+// meta/live: each team's live gameweek, with every pick.
+async function writeLive(env, db, st, gw, teams, live, now, isLive, prov = new Map(), raw = []) {
+  const out = await buildLive(env, db, st, gw, teams, live, prov, raw);
+  await db.putDoc(env, "fpl", "meta/live", { gw, live: isLive, updated: new Date(now).toISOString(), teams: out }, "cron");
+}
+
+async function buildLive(env, db, st, gw, teams, live, prov, raw) {
+  const info = await elInfo(env, db, st, gw).catch(() => ({}));
   const nm = await names(env, db, st, gw).catch(() => ({}));
   const stat = new Map(live.elements.map((e) => [e.id, e.stats]));
+  const done = clubsDone(raw);
   const out = {};
   for (const t of teams) {
     const pk = st.picks?.by?.[t.entry];
     if (!pk) continue;
     let gross = 0, played = 0, cap = null;
-    const picks = pk.picks.map(([el, m]) => {
+    const picks = autoSubs(pk, (el) => stat.get(el)?.minutes || 0, info, done).map(({ el, m, sub }) => {
       const s = stat.get(el) || {};
       const p = (s.total_points || 0) + (prov.get(el) || 0);
       gross += p * m;
       if (m > 0 && s.minutes > 0) played++;
       if (m >= 2) cap = nm[el] || String(el);
-      return [nm[el] || String(el), p, m, s.minutes || 0, el];
+      const row = [nm[el] || String(el), p, m, s.minutes || 0, el];
+      if (sub) row.push(sub);
+      return row;
     });
     out[t.entry] = { team: t.team, player: t.player, gross, hits: pk.cost, net: gross - pk.cost, total: (t.total || 0), played, cap, picks };
   }
-  await db.putDoc(env, "fpl", "meta/live", { gw, live: isLive, updated: new Date(now).toISOString(), teams: out }, "cron");
+  return out;
 }
 
 async function loadPicks(st, teams, gw) {
-  if (st.picks?.gw === gw && teams.every((t) => st.picks.by[t.entry])) return;
+  if (st.picks?.gw === gw && st.picks.v === 2 && teams.every((t) => st.picks.by[t.entry])) return;
   const by = {};
   for (const t of teams) {
     try {
       const p = await fpl(`entry/${t.entry}/event/${gw}/picks/`);
-      by[t.entry] = { picks: p.picks.map((x) => [x.element, x.multiplier]), cost: p.entry_history?.event_transfers_cost || 0, bank: p.entry_history?.bank || 0 };
+      by[t.entry] = { picks: p.picks.map((x) => [x.element, x.multiplier, x.is_vice_captain ? 1 : 0]), chip: p.active_chip || null, cost: p.entry_history?.event_transfers_cost || 0, bank: p.entry_history?.bank || 0 };
     } catch { /* team joined late or picks not out yet */ }
   }
-  st.picks = { gw, by };
+  st.picks = { gw, v: 2, by };
 }
 
 async function liveSync(env, db, st, gw, now) {
@@ -210,18 +281,19 @@ async function liveSync(env, db, st, gw, now) {
   const live = await fpl(`event/${gw}/live/`);
   const raw = await fpl(`fixtures/?event=${gw}`);
   const prov = provBonus(raw);
-  const pts = new Map(live.elements.map((e) => [e.id, e.stats.total_points + (prov.get(e.id) || 0)]));
+  const out = await buildLive(env, db, st, gw, teams, live, prov, raw);
   for (const t of teams) {
     const pk = st.picks.by[t.entry];
-    if (!pk) continue;
-    const gross = pk.picks.reduce((s, [el, m]) => s + (pts.get(el) || 0) * m, 0);
+    if (!pk || !out[t.entry]) continue;
+    const gross = out[t.entry].gross;
     const P = [...(t.pts || [])], H = [...(t.hits || [])];
     const base = (t.total || 0) - (P[gw - 1] ?? 0); // total before this gameweek
     while (P.length < gw - 1) { P.push(0); H.push(0); }
     P[gw - 1] = gross - pk.cost; H[gw - 1] = pk.cost;
     await db.putDoc(env, "fpl", `teams/${t.entry}`, { ...t, pts: P, hits: H, total: base + gross - pk.cost }, "cron");
+    out[t.entry].total = base + gross - pk.cost;
   }
-  await writeLive(env, db, st, gw, await listTeams(env), live, now, true, prov);
+  await db.putDoc(env, "fpl", "meta/live", { gw, live: true, updated: new Date(now).toISOString(), teams: out }, "cron");
   const nm = await names(env, db, st, gw).catch(() => ({}));
   await db.putDoc(env, "fpl", "meta/matches", matchesDoc(gw, raw, nm, now, prov), "cron");
   // Refresh fixture status so we stop when the last match ends.
