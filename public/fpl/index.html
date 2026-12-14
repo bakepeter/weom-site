@@ -137,6 +137,8 @@ const fmtDT=iso=>{try{return new Date(iso).toLocaleString([],{weekday:'short',mo
 const fmtD=s=>{if(!s)return'';const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'})};
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const money=n=>'$'+Number(n||0).toLocaleString();
+// Live pick notes: p[5] is set by the sync's auto-subs ("in", "out", "dnp").
+const subNote=p=>p[5]==='in'?' <span class="tag">auto-sub</span>':p[5]==='dnp'?' <span class="note">didn\'t play</span>':p[3]>0?'':' <span class="note">yet to play</span>';
 const view=()=>{const h=location.hash.slice(1).split('/')[0];return['table','live','picks','tips','fixtures','hotshots','rules','pot','gear'].includes(h)?h:'table'};
 const first=n=>String(n||'').split(' ')[0];
 
@@ -261,9 +263,9 @@ function vLive(){
   const when=L.updated?new Date(L.updated).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):'';
   const head=L.live?`<span style="background:var(--red);color:#fff;font-weight:700;padding:2px 8px;border-radius:999px">LIVE</span> GW${esc(L.gw)} · updated ${esc(when)}, refreshes every minute`:`GW${esc(L.gw)} · final as of ${esc(when)}`;
   const pk=t=>{const xi=t.picks.slice(0,11),bench=t.picks.slice(11),bb=bench.length&&bench.every(p=>p[2]>0);
-    const li=p=>`<li><span>${esc(p[0])}${p[2]===2?' (C)':p[2]===3?' (TC)':''}${p[3]>0?'':' <span class="note">yet to play</span>'}</span><b>${esc(p[1]*(p[2]||1))}</b></li>`;
+    const li=p=>`<li><span>${esc(p[0])}${p[2]===2?' (C)':p[2]===3?' (TC)':''}${subNote(p)}</span><b>${esc(p[1]*(p[2]||1))}</b></li>`;
     if(bb)return `<ul class="picks">${xi.map(li).join('')}</ul><div class="benchhd">Bench · Bench Boost, points count</div><ul class="picks">${bench.map(li).join('')}</ul>`;
-    return `<ul class="picks">${xi.map(li).join('')}</ul>${bench.length?`<div class="note" style="margin-top:6px">Bench: ${bench.map(p=>esc(p[0])+' '+esc(p[1])).join(', ')}</div>`:''}`};
+    return `<ul class="picks">${xi.map(li).join('')}</ul>${bench.length?`<div class="note" style="margin-top:6px">Bench: ${bench.map(p=>esc(p[0])+' '+esc(p[1])+(p[5]==='out'?' (subbed off)':'')).join(', ')}</div>`:''}`};
   const body=rows.map((t,i)=>`<details class="card lrow${t.gross===lo?' lo':''}"><summary><span class="rk">${i+1}${byGw?'':mvh(t)}</span><span class="who"><span class="tm">${esc(t.team)}</span><span class="mg">${esc(t.player)}${t.cap?' · C '+esc(t.cap):''} · ${esc(t.played)}/${t.picks.filter(p=>p[2]>0).length||11} played${t.picks.slice(11).some(p=>p[2]>0)?' · BB':''}</span></span><span class="n"><b>${esc(t.net)}</b>${t.hits?`<span class="note"> (-${esc(t.hits)})</span>`:''}</span><span class="n tot">${esc(t.total)}</span><span class="cv" aria-hidden="true">▾</span></summary>${wrank(t.entry)}${pk(t)}</details>`).join('');
   const tabs=`<div class="seg" role="group" aria-label="Live view" style="margin-right:8px"><button data-lv="table" class="${S.liveView==='matches'?'':'on'}">Table</button><button data-lv="matches" class="${S.liveView==='matches'?'on':''}">Matches</button></div>`;
   if(S.liveView==='matches')return `<section class="band"><div class="wrap"><div class="sec"><h2>Matches</h2><span class="note">${head}</span></div>${tabs}${vMatches(rows)}</div></section>`;
@@ -406,7 +408,7 @@ function vCompare(rows){
   const sa=setOf(A),sb=setOf(B);
   const diff=(t,other)=>xi(t).reduce((s,p)=>s+(other.has(p[0])&&other.get(p[0])===p[2]?0:p[1]*(p[2]-(other.get(p[0])||0))),0);
   const col=(t,other)=>`<div class="card"><div class="tm">${esc(t.team)}</div><div class="mg">${esc(t.player)}</div><div class="cmpn">${esc(t.net)}<span class="note"> GW pts${t.hits?' (-'+esc(t.hits)+' hit)':''}</span></div>
-    <ul class="picks">${xi(t).map(p=>{const same=other.has(p[0])&&other.get(p[0])===p[2];return `<li class="${same?'same':'dif'}"><span>${esc(p[0])}${p[2]===2?' (C)':p[2]===3?' (TC)':''}${p[3]>0?'':' <span class="note">yet to play</span>'}</span><b>${esc(p[1]*p[2])}</b></li>`}).join('')}</ul></div>`;
+    <ul class="picks">${xi(t).map(p=>{const same=other.has(p[0])&&other.get(p[0])===p[2];return `<li class="${same?'same':'dif'}"><span>${esc(p[0])}${p[2]===2?' (C)':p[2]===3?' (TC)':''}${subNote(p)}</span><b>${esc(p[1]*p[2])}</b></li>`}).join('')}</ul></div>`;
   const da=diff(A,sb),db_=diff(B,sa);
   return `<div class="card cmpbox"><div class="sec" style="margin-bottom:10px"><h3>Compare</h3><span class="note">Grey = same player, same armband. Bold = differentials.</span></div>
    <div class="row2">${sel('A',a)}${sel('B',b)}</div>
