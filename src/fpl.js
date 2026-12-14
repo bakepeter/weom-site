@@ -183,16 +183,23 @@ async function elInfo(env, db, st, gw) {
   return e;
 }
 
-// Clubs that have no match left this gameweek (all finished, or a blank).
+// Clubs that have no match left this gameweek (all finished, or a blank),
+// and clubs whose last match has kicked off (lineups are known).
 function clubsDone(raw) {
-  const open = new Set();
-  for (const f of raw || []) if (!f.finished_provisional) { open.add(f.team_h); open.add(f.team_a); }
-  return (club) => club != null && !open.has(club);
+  const open = new Set(), waiting = new Set();
+  for (const f of raw || []) {
+    if (!f.finished_provisional) { open.add(f.team_h); open.add(f.team_a); }
+    if (!f.started) { waiting.add(f.team_h); waiting.add(f.team_a); }
+  }
+  const done = (club) => club != null && !open.has(club);
+  done.started = (club) => club != null && !waiting.has(club);
+  return done;
 }
 
 // FPL automatic substitutions, applied live. A starter is replaced once his
 // club has finished the gameweek and he got no minutes, or early (projected)
-// when FPL already rates him 0% to play and he hasn't come on. The bench is tried
+// when he hasn't come on and either his match has kicked off without him or
+// FPL rates him 0% to play. If he comes on later, the sub reverses. The bench is tried
 // in order (GK only for GK), keeping at least 3 DEF, 2 MID, 1 FWD. A bench
 // player whose match is still to come holds the queue, as FPL would wait for him.
 // If the captain doesn't play, the vice-captain takes his multiplier.
@@ -202,7 +209,7 @@ export function autoSubs(pk, mins, info, done) {
   const rows = pk.picks.map(([el, m, vice]) => ({ el, m, vice: !!vice, sub: null }));
   const pos = (r) => info[r.el]?.[0];
   const fin = (r) => done(info[r.el]?.[1]);
-  const out0 = (r) => !(mins(r.el) > 0) && (fin(r) || info[r.el]?.[2] === 1);
+  const out0 = (r) => !(mins(r.el) > 0) && (fin(r) || info[r.el]?.[2] === 1 || !!done.started?.(info[r.el]?.[1]));
   const xi = rows.slice(0, 11), bench = rows.slice(11);
   if (rows.length !== 15 || pk.chip === "bboost" || bench.some((r) => r.m > 0) || !rows.every(pos)) {
     for (const r of rows) if (r.m > 0 && out0(r)) r.sub = "dnp";
