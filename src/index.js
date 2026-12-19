@@ -266,6 +266,17 @@ export default {
   },
 };
 
+// Deadline reminder goes out at 9 AM Eastern the day before the deadline
+// (the group is on US time; FPL deadlines are usually early morning ET).
+const TZ = "America/New_York", NUDGE = ["Peter Baker"];
+function remindAt(dl) {
+  const parts = (t) => Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: TZ, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(t).map((x) => [x.type, +x.value || 0]));
+  const d = parts(new Date(dl));
+  const guess = Date.UTC(d.year, d.month - 1, d.day - 1, 9);
+  const g = parts(new Date(guess)), off = Date.UTC(g.year, g.month - 1, g.day, g.hour, g.minute) - guess;
+  return guess - off;
+}
+
 // Each minute: send queued alerts (and skip the sync that minute), else sync FPL,
 // then queue deadline reminders and gameweek results for the next minute.
 async function cron(env, when) {
@@ -280,7 +291,12 @@ async function cron(env, when) {
   if (dl > now) {
     const left = dl - now;
     if (left <= 2 * 3600e3 && await push.once(env, `dl2:${m.nextDeadline}`)) msgs.push({ kind: "deadline", title: `GW${gwN} deadline in ${Math.max(1, Math.round(left / 60e3))} min`, body: "Last call. Set your team, captain and hot shot pick.", url: "/fpl/", tag: "deadline" });
-    else if (left > 3 * 3600e3 && left <= 24 * 3600e3 && await push.once(env, `dl24:${m.nextDeadline}`)) msgs.push({ kind: "deadline", title: `GW${gwN} deadline tomorrow`, body: "About 24 hours to make transfers and your hot shot pick.", url: "/fpl/#picks", tag: "deadline" });
+    else if (left > 3 * 3600e3 && now >= remindAt(dl) && await push.once(env, `dl24:${m.nextDeadline}`)) {
+      const when = new Date(dl).toLocaleString("en-US", { timeZone: TZ, weekday: "short", hour: "numeric", minute: "2-digit" });
+      msgs.push({ kind: "deadline", title: `GW${gwN} deadline ${when}`, body: "Set your team, captain and hot shot pick.", url: "/fpl/#picks", tag: "deadline" });
+      // Until the group is on push, the group text carries the reminder: ping whoever sends it.
+      for (const name of NUDGE) msgs.push({ kind: "nudge", onlyName: name, title: `Text the group: GW${gwN} picks`, body: "Tap for the reminder text, ready to send.", url: "/fpl/#picks/text", tag: "nudge" });
+    }
   }
   if (before && m.gw > (before.gw || 0) && await push.once(env, `gw:${m.season || ""}:${m.gw}`)) {
     const teams = (await env.DB.prepare("SELECT data FROM docs WHERE app='fpl' AND parent='teams' AND deleted=0").all()).results.map((r) => JSON.parse(r.data));
