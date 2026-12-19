@@ -6,7 +6,7 @@
 // Live scores apply FPL's automatic subs (and vice-captain cover) as soon as
 // a starter's club has finished its gameweek without him playing.
 
-import { line as hsLine } from "./bets.js";
+import { line as hsLine, chipsLeft } from "./bets.js";
 
 let BASE = "https://fantasy.premierleague.com/api/";
 const LIVE_WINDOW = 130 * 60e3; // kickoff to roughly full time
@@ -82,9 +82,9 @@ export async function syncFpl(env, { putDoc, getDoc }, when = new Date(), force 
     } else if (!st.tipsAt || now - st.tipsAt >= 6 * 60 * 60e3 || await needLine(env, getDoc, st)) {
       await tipsSync(env, { putDoc, getDoc }, st, now);
     } else if (st.lineIn) {
-      const { gw: lg, sq, ep } = st.lineIn;
+      const { gw: lg, sq, ep, chips } = st.lineIn;
       st.lineIn = null;
-      const ln = hsLine(sq, ep);
+      const ln = hsLine(sq, ep, chips || {});
       if (ln) await putDoc(env, "fpl", "meta/hsline", { gw: lg, updated: new Date(now).toISOString(), src: "ep", ...ln }, "cron");
     } else if (!st.fixAt || now - st.fixAt >= 3 * 60 * 60e3) {
       await fixturesSync(env, { putDoc, getDoc }, st, now);
@@ -359,14 +359,20 @@ async function tipsSync(env, db, st, now) {
   await db.putDoc(env, "fpl", "meta/tips", { gw: nextGw, updated: new Date(now).toISOString(), teams: out }, "cron");
   // Hot shot picks: save what the line needs (current squads + FPL expected points);
   // the next quiet cron minute prices it, keeping each run under the CPU limit.
-  const sq = {}, epn = {};
+  // A Free Hit squad reverts at the next deadline, so price the team from before it.
+  const sq = {}, epn = {}, chips = {};
   for (const t of teams) {
     const pk = st.picks.by[t.entry];
     if (!pk) continue;
-    sq[t.entry] = pk.picks.filter(([, m]) => m > 0).map(([el, m]) => [el, m]);
+    let picks = pk.picks;
+    if (pk.chip === "freehit" && st.picks.gw > 1) {
+      try { picks = (await fpl(`entry/${t.entry}/event/${st.picks.gw - 1}/picks/`)).picks.map((x) => [x.element, x.multiplier]); } catch { /* keep the Free Hit squad */ }
+    }
+    sq[t.entry] = picks.map(([el, m]) => [el, m]);
     for (const [el] of sq[t.entry]) epn[el] = ep(P.get(el) || {});
+    if (nextGw) chips[t.entry] = chipsLeft(t.chips, nextGw);
   }
-  if (nextGw) st.lineIn = { gw: nextGw, sq, ep: epn };
+  if (nextGw) st.lineIn = { gw: nextGw, sq, ep: epn, chips };
 }
 
 // Upcoming fixtures with FPL's difficulty ratings (FDR), for the Fixtures tab.

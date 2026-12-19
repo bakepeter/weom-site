@@ -72,27 +72,52 @@ export async function handle(req, env, s, { getDoc, json, atLeast }) {
   return json({ season, open: round ? { gw: round.gw, dl: new Date(round.dl).toISOString() } : null, me: myEntry, mine, picked, picks, rules: { base: BASE_PTS, minP: MIN_P, self: SELF_MULT } });
 }
 
+// Chips nobody can see until the deadline. Each half of the season (GW1-19,
+// GW20-38) gives every manager one of each; unused first-half chips are lost at
+// the GW19 deadline. The chance a manager plays one this gameweek is chips left ÷
+// gameweeks left in the half (so it climbs toward 100% as GW19 closes in), and
+// which chip is a coin flip among the ones he still holds.
+export const CHIPS = ["wildcard", "freehit", "bboost", "3xc"];
+export const FH_GAIN = 6; // a Free Hit squad's typical edge over the team he'd have fielded
+export const WC_GAIN = 2; // a Wildcard rebuild's first-week edge
+export function chipsLeft(used, gw) {
+  const [a, b] = gw <= 19 ? [1, 19] : [20, 38];
+  const spent = new Set((used || []).filter((c) => c.gw >= a && c.gw <= b).map((c) => c.name));
+  let left = CHIPS.filter((c) => !spent.has(c));
+  if ((used || []).some((c) => c.name === "freehit" && c.gw === gw - 1)) left = left.filter((c) => c !== "freehit"); // no back-to-back Free Hits
+  return { left, p: left.length ? Math.min(1, left.length / (b - gw + 1)) : 0 };
+}
+
 // Pre-deadline line: chance each manager takes the next hot shot. Uses each
 // team's current squad (transfers aren't visible until the deadline) and FPL's
 // own expected points (ep_next) per player ({element: ep}), with shared players scoring the
-// same for everyone. Cheap enough for the free plan's CPU limit.
-export function line(squads, ep, sims = 1500) {
+// same for everyone. squads: {entry: [[element, multiplier]]}, bench included
+// (multiplier 0). chips: {entry: {left, p}} from chipsLeft(). Cheap enough for
+// the free plan's CPU limit.
+export function line(squads, ep, chips = {}, sims = 1500) {
   const E = new Map(Object.entries(ep).map(([k, v]) => [Number(k), Number(v) || 0]));
   const entries = Object.keys(squads);
   if (entries.length < 2) return null;
-  const teamPl = {}, used = new Map();
+  const teamPl = {}, benchPl = {}, used = new Map();
   for (const en of entries) {
     let st = squads[en].filter(([, m]) => m > 0).map(([el, m]) => [el, m >= 2 ? 2 : 1]);
+    let bn = squads[en].filter(([, m]) => !(m > 0)).map(([el]) => el);
     if (st.length > 11) { // last week's Bench Boost: keep the 11 best by expected points
       st.sort((a, b) => (b[1] - a[1]) || ((E.get(b[0]) || 0) - (E.get(a[0]) || 0)));
+      bn = st.slice(11).map(([el]) => el);
       st = st.slice(0, 11);
     }
     teamPl[en] = st;
+    benchPl[en] = bn;
     for (const [el] of st) used.set(el, E.get(el) || 0);
+    if (chips[en]?.left?.includes("bboost")) for (const el of bn) used.set(el, E.get(el) || 0);
   }
   const ids = [...used.keys()], idx = new Map(ids.map((id, i) => [id, i]));
   const mu = ids.map((id) => used.get(id)), sd = mu.map((m) => (m > 0 ? 1.5 + 0.7 * m : 0));
   const T = entries.map((en) => teamPl[en].map(([el, m]) => [idx.get(el), m]));
+  const cap = entries.map((en) => idx.get(teamPl[en].find(([, m]) => m === 2)?.[0]));
+  const B = entries.map((en) => benchPl[en].filter((el) => idx.has(el)).map((el) => idx.get(el)));
+  const C = entries.map((en) => chips[en] || { left: [], p: 0 });
   // Normal quantiles at 1024 evenly spaced points: one Math.random() per draw.
   const Q = new Float64Array(1024);
   for (let k = 0; k < 1024; k++) Q[k] = probit((k + 0.5) / 1024);
@@ -106,15 +131,25 @@ export function line(squads, ep, sims = 1500) {
     for (let t = 0; t < T.length; t++) {
       let g = 0;
       for (const [i, m] of T[t]) g += x[i] * m;
+      const c = C[t];
+      if (c.p && Math.random() < c.p) {
+        const chip = c.left[(Math.random() * c.left.length) | 0];
+        if (chip === "3xc" && cap[t] != null) g += x[cap[t]];
+        else if (chip === "bboost") for (const i of B[t]) g += x[i];
+        else if (chip === "freehit") g += FH_GAIN;
+        else if (chip === "wildcard") g += WC_GAIN;
+      }
       if (g < lo) { lo = g; who = t; }
     }
     lose[who]++;
   }
-  const p = {};
-  entries.forEach((en, t) => { p[en] = Math.round(lose[t] / sims * 1000) / 1000; });
-  const exp = {};
-  entries.forEach((en, t) => { exp[en] = Math.round(T[t].reduce((s, [i, m]) => s + mu[i] * m, 0) * 10) / 10; });
-  return { p, exp };
+  const p = {}, exp = {}, chip = {};
+  entries.forEach((en, t) => {
+    p[en] = Math.round(lose[t] / sims * 1000) / 1000;
+    exp[en] = Math.round(T[t].reduce((s, [i, m]) => s + mu[i] * m, 0) * 10) / 10;
+    chip[en] = { left: C[t].left, p: Math.round(C[t].p * 100) / 100 };
+  });
+  return { p, exp, chip };
 }
 
 // Inverse standard normal CDF (Acklam's approximation).
