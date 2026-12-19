@@ -86,6 +86,12 @@ export async function syncFpl(env, { putDoc, getDoc }, when = new Date(), force 
       st.lineIn = null;
       const ln = hsLine(sq, ep, chips || {});
       if (ln) await putDoc(env, "fpl", "meta/hsline", { gw: lg, updated: new Date(now).toISOString(), src: "ep", ...ln }, "cron");
+    } else if (needTx(st)) {
+      const teams = await listTeams(env);
+      await loadTx(env, { putDoc, getDoc }, st, teams, 14);
+      const gw = st.picks.gw, live = await fpl(`event/${gw}/live/`), raw = await fpl(`fixtures/?event=${gw}`);
+      const L = await getDoc(env, "fpl", "meta/live");
+      if (L?.gw === gw) await writeLive(env, { putDoc, getDoc }, st, gw, teams, live, now, !!L.live, provBonus(raw), raw);
     } else if (!st.fixAt || now - st.fixAt >= 3 * 60 * 60e3) {
       await fixturesSync(env, { putDoc, getDoc }, st, now);
     } else return;
@@ -267,7 +273,9 @@ async function buildLive(env, db, st, gw, teams, live, prov, raw) {
       if (sub) row.push(sub);
       return row;
     });
-    out[t.entry] = { team: t.team, player: t.player, gross, hits: pk.cost, net: gross - pk.cost, total: (t.total || 0), played, cap, picks };
+    const raw = (el) => (stat.get(el)?.total_points || 0) + (prov.get(el) || 0);
+    const tx = pk.tx ? pk.tx.map(([o, i]) => [nm[o] || String(o), raw(o), nm[i] || String(i), raw(i)]) : null;
+    out[t.entry] = { team: t.team, player: t.player, gross, hits: pk.cost, net: gross - pk.cost, total: (t.total || 0), played, cap, picks, chip: pk.chip || null, tx };
   }
   return out;
 }
@@ -284,10 +292,42 @@ async function loadPicks(st, teams, gw) {
   st.picks = { gw, v: 2, by };
 }
 
+// This gameweek's transfers per team, found by comparing the squad with the
+// one it replaced (last gameweek's, or the one before if that was a Free Hit,
+// since a Free Hit squad reverts). Covers Free Hit and Wildcard swaps too.
+// Pairs out/in by position like FPL does. A few teams per run to stay under
+// the Worker's subrequest limit.
+const needTx = (st) => st.picks?.gw > 1 && Object.values(st.picks.by).some((pk) => pk.tx === undefined);
+async function loadTx(env, db, st, teams, max) {
+  const gw = st.picks?.gw;
+  if (!(gw > 1)) return;
+  const todo = teams.filter((t) => st.picks.by[t.entry]?.tx === undefined).slice(0, max);
+  if (!todo.length) return;
+  const info = await elInfo(env, db, st, gw).catch(() => ({}));
+  for (const t of todo) {
+    const pk = st.picks.by[t.entry];
+    const fh = (t.chips || []).some((c) => c.gw === gw - 1 && c.name === "freehit");
+    const from = fh && gw > 2 ? gw - 2 : gw - 1;
+    try {
+      const prev = (await fpl(`entry/${t.entry}/event/${from}/picks/`)).picks.map((x) => x.element);
+      const cur = pk.picks.map((x) => x[0]);
+      const outs = prev.filter((el) => !cur.includes(el)), ins = cur.filter((el) => !prev.includes(el));
+      const pos = (el) => info[el]?.[0] || 0;
+      const tx = [];
+      for (const o of outs) {
+        const j = ins.findIndex((i) => pos(i) === pos(o));
+        tx.push([o, j < 0 ? ins.shift() : ins.splice(j, 1)[0]]);
+      }
+      pk.tx = tx.filter((x) => x[1] != null);
+    } catch { pk.tx = null; /* joined late: no earlier squad */ }
+  }
+}
+
 async function liveSync(env, db, st, gw, now) {
   const teams = await listTeams(env);
   // Picks are fixed after the deadline: fetch once per gameweek.
   await loadPicks(st, teams, gw);
+  await loadTx(env, db, st, teams, 8);
   const live = await fpl(`event/${gw}/live/`);
   const raw = await fpl(`fixtures/?event=${gw}`);
   const prov = provBonus(raw);
