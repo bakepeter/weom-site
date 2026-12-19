@@ -80,7 +80,7 @@ export async function deliver(env, app, msgs, { budget = 40, exceptUid = null, o
   const left = [];
   for (const m of msgs) {
     const done = new Set(m.done || []);
-    const todo = results.filter((r) => !done.has(r.endpoint) && (onlyUid ? r.uid === onlyUid : r.uid !== (m.exceptUid ?? exceptUid)) && (m.kind === "test" || { ...PREFS, ...JSON.parse(r.prefs || "{}") }[m.kind]));
+    const todo = results.filter((r) => !done.has(r.endpoint) && (m.onlyName ? r.name === m.onlyName : onlyUid ? r.uid === onlyUid : r.uid !== (m.exceptUid ?? exceptUid)) && (m.kind === "test" || m.kind === "nudge" || { ...PREFS, ...JSON.parse(r.prefs || "{}") }[m.kind]));
     for (const r of todo) {
       if (budget-- <= 0) break;
       try { await sendOne(env, v, r, m); } catch (e) { console.error("push", e); }

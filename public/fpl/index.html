@@ -353,7 +353,7 @@ function vPicks(){
   const pc=v=>v>=0.995?'&gt;99%':v<0.01?'&lt;1%':Math.round(v*100)+'%';
   const opts=sorted().map(t=>`<option value="${t.entry}"${t.entry===me?' selected':''}>${esc(t.player)}</option>`).join('');
   const who=`<label style="margin:0 0 14px">Which manager are you?<select id="betMe"><option value="">Choose…</option>${opts}</select></label>`;
-  let top='';
+  let top='';const nudge=/^#picks\/text/.test(location.hash);
   if(open){
     const mine=B.mine&&B.mine.gw===open.gw?B.mine:null;
     const CH={wildcard:'WC',freehit:'FH',bboost:'BB','3xc':'TC'};
@@ -365,7 +365,9 @@ function vPicks(){
     const picked=new Set(B.picked||[]),done=S.teams.filter(t=>picked.has(t.entry)),todo=S.teams.filter(t=>!picked.has(t.entry));
     top=`<div class="card" style="margin-bottom:14px"><h3 style="margin:0">GW${esc(open.gw)}: who takes the hot shot?</h3><p class="note" style="margin:4px 0 12px">Locks at the deadline, ${esc(fmtDT(open.dl))}. Picks stay secret until then.${L?` Odds from current squads, FPL expected points and chips left, ${esc(fmtDT(L.updated))}.`:' Odds post soon; until then every pick pays even odds.'}</p>
       ${who}${yours}${me?`<ul class="picks bets">${list}</ul>`:'<p class="note" style="margin:0">Choose who you are to see the odds and pick.</p>'}
-      <p class="note" style="margin:12px 0 0"><b>${done.length} of ${S.teams.length} picked.</b>${todo.length&&done.length?' Waiting on '+esc(todo.map(shortName).join(', '))+'.':''}</p></div>`;
+      <p class="note" style="margin:12px 0 0"><b>${done.length} of ${S.teams.length} picked.</b>${todo.length&&done.length?' Waiting on '+esc(todo.map(shortName).join(', '))+'.':''}</p>
+      <div class="btns" style="justify-content:flex-start;margin-top:12px"><button class="btn${nudge?'':' s w'}" data-pshare="1">${nudge?'Text the group ↗':'Share ↗'}</button></div></div>`;
+    if(nudge)top=`<div class="card posted" style="margin-bottom:14px"><b>Reminder time.</b> Send this to the group text:<p style="margin:8px 0 10px;white-space:pre-line">${esc(picksMsg())}</p><button class="btn" data-pshare="1">Text the group ↗</button></div>`+top;
   }else top=`<div class="card" style="margin-bottom:14px"><h3 style="margin:0">Picks are locked</h3><p class="note" style="margin:4px 0 0">The next gameweek opens for picks once this one is under way and its deadline is set.</p>${me?'':who}</div>`;
   // Revealed picks, newest gameweek first.
   const byGw={};for(const b of B.picks||[])(byGw[b.gw]||=[]).push(b);
@@ -439,6 +441,13 @@ function rating(id){const v=(S.votes[id]||[]).map(x=>x.v).filter(n=>n>=1&&n<=5);
 function shareShot(id){const s=S.shots.find(x=>x.id===id);if(!s)return;const t=S.teams.find(x=>x.entry===s.entry);const who=t?t.player:(s.who||'Someone');
   const url=location.origin+'/fpl/#hotshots/'+id,text=`${first(who)}'s ${s.gw?'GW'+s.gw+' ':''}hot shot is up. Rate it 🦤`;
   if(navigator.share)navigator.share({title:'Dodo FPL hot shot',text,url}).catch(()=>{});else navigator.clipboard?.writeText(text+' '+url).then(()=>toast('Link copied'),()=>toast(url))}
+// Picks reminder text for the group chat: deadline, who's still out, link.
+function picksMsg(){const B=S.bets,o=B?.open,url=location.origin+'/fpl/#picks';
+  if(!o)return `Dodo FPL hot shot picks 🦤 ${url}`;
+  const picked=new Set(B.picked||[]),todo=S.teams.filter(t=>!picked.has(t.entry));
+  return `🦤 GW${o.gw} deadline ${fmtDT(o.dl)}. Set your team and make your hot shot pick.${todo.length&&todo.length<S.teams.length?`\nStill waiting on ${todo.map(shortName).join(', ')}.`:''}\n${url}`}
+function sharePicks(){const text=picksMsg();
+  if(navigator.share)navigator.share({title:'Dodo FPL picks',text}).catch(()=>{});else navigator.clipboard?.writeText(text).then(()=>toast('Copied. Paste it in the group text.'),()=>toast(text))}
 function vShots(){
   const se=curSeason(),L=lows();
   const done=new Set(S.shots.filter(s=>s.season===se).map(s=>s.gw+':'+s.entry));
@@ -554,6 +563,7 @@ $('#app').addEventListener('click',async e=>{
   if(b.dataset.bet){const me=S.bets?.me,pick=Number(b.dataset.bet);if(!me)return toast('Choose who you are first');if(S.bets.mine?.pick===pick&&S.bets.mine.gw===S.bets.open?.gw)return;b.disabled=true;try{const j=await betPost({entry:me,pick});toast(`Locked in ${shortName(teamOf(pick))}: pays ${j.pts}`);await loadBets()}catch(err){toast(err.message);b.disabled=false}return}
   if(b.dataset.unbet){try{await betPost({entry:S.bets.me,pick:null});toast('Pick cleared');await loadBets()}catch(err){toast(err.message)}return}
   if(b.dataset.share){shareShot(b.dataset.share);return}
+  if(b.dataset.pshare){sharePicks();return}
   if(b.dataset.bview){brandView(b.dataset.bview);return}
   if(b.dataset.bdl){brandDl(b.dataset.bdl);return}
   if(b.dataset.jpx){S.justPosted=null;render(true);return}
