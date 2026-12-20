@@ -103,6 +103,7 @@ footer{background:var(--k);color:#fff;text-align:center;padding:28px 16px}footer
 #lbox{position:fixed;inset:0;z-index:9999;background:rgba(10,14,12,.94);display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 12px)}.lbbar{display:flex;justify-content:flex-end;gap:8px}.lbimg{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;padding:12px 0}.lbimg img{max-width:100%;max-height:100%;object-fit:contain;background:#fff;border-radius:12px}
 .match .odds{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px;margin-top:8px;font-size:13px;color:var(--mut)}.match .odds b{color:var(--ink)}.match .odds .fav{background:var(--soft);border-radius:999px;padding:0 8px}
 .hw{margin:0 0 14px;padding:14px 16px;border-color:var(--red)}.hw .hp{font-size:16px;white-space:nowrap}.hw .hp.hi{color:var(--red)}.hw li{align-items:center;gap:8px}.lrow .rk .mv{display:block;font-family:inherit;font-size:11px;line-height:1.1}
+.picks li.inplay>span:first-child{font-weight:800}.picks li.inplay{background:linear-gradient(90deg,rgba(46,160,67,.12),transparent);border-left:3px solid #2ea043;padding-left:6px}.picks .club{font-size:12px;font-weight:600;color:var(--mut,#777);letter-spacing:.03em;margin-left:2px}.picks .lv{font-size:11px;font-weight:700;color:#fff;background:#2ea043;border-radius:999px;padding:1px 6px;margin-left:4px;vertical-align:1px}
 .picks{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:4px}.picks li{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0}
 .standings{padding:6px 14px}
 .sdet{border-bottom:2px solid var(--soft)}.sdet:last-child{border-bottom:0}.sdet>summary.srow{border-bottom:0;list-style:none;cursor:pointer}.sdet>summary::-webkit-details-marker{display:none}.sdet>summary::marker{content:none}.sdet>summary::before{content:none;display:none}
@@ -150,6 +151,12 @@ const txBox=t=>{if(!t.tx||!t.tx.length)return t.tx?`<div class="note" style="mar
   return `<div class="tx"><div class="txh"><b>${fh?'Free Hit swaps':wc?'Wildcard transfers':'Transfers'} ${t.tx.length}</b>${t.hits?` <span class="note">(−${esc(t.hits)} hit)</span>`:''}<span class="txn ${n>0?'up':n<0?'dn':''}">${sgn(n)}</span></div>
   <div class="txr txhd"><span>Out</span><span class="n">Pts</span><span>In</span><span class="n">Pts</span></div>${t.tx.map(x=>`<div class="txr"><s>${esc(x[0])}</s><span class="n">${esc(x[1])}</span><span>${esc(x[2])}</span><span class="n">${esc(x[3])}</span></div>`).join('')}
   <div class="note" style="margin-top:4px">Net = points in − points out${t.hits?' − hit':''}${fh?', vs the squad before the Free Hit':''}.</div></div>`};
+// Club + live match for a pick (p[4] = element id; club from meta/hsmodel, short name from meta/fixtures).
+const clubOf=p=>p[4]&&S.hsmodel?.el?.[p[4]]?.[0];
+const clubTag=p=>{const c=clubOf(p),s=c&&S.fix?.teams?.[c]?.s;return s?` <span class="club">${esc(s)}</span>`:''};
+const liveFx=p=>{const c=clubOf(p),M=S.matches;if(!c||!M?.list||M.gw!==S.live?.gw)return null;return M.list.find(f=>f.started&&!f.done&&(f.h===c||f.a===c))||null};
+const playCls=p=>liveFx(p)&&p[5]!=='out'?' class="inplay"':'';
+const playTag=p=>{const f=liveFx(p);return f&&p[5]!=='out'?` <span class="lv">${f.min?esc(f.min)+"'":'live'}</span>`:''};
 const subNote=p=>p[5]==='in'?' <span class="tag">auto-sub</span>':p[5]==='dnp'?' <span class="note">didn\'t play</span>':p[3]>0?'':' <span class="note">yet to play</span>';
 const view=()=>{const h=location.hash.slice(1).split('/')[0];return['table','live','picks','tips','fixtures','hotshots','rules','pot','gear'].includes(h)?h:'table'};
 const first=n=>String(n||'').split(' ')[0];
@@ -275,9 +282,9 @@ function vLive(){
   const when=L.updated?new Date(L.updated).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):'';
   const head=L.live?`<span style="background:var(--red);color:#fff;font-weight:700;padding:2px 8px;border-radius:999px">LIVE</span> GW${esc(L.gw)} · updated ${esc(when)}, refreshes every minute`:`GW${esc(L.gw)} · final as of ${esc(when)}`;
   const pk=t=>{const xi=t.picks.slice(0,11),bench=t.picks.slice(11),bb=bench.length&&bench.every(p=>p[2]>0);
-    const li=p=>`<li><span>${esc(p[0])}${p[2]===2?' (C)':p[2]===3?' (TC)':''}${subNote(p)}</span><b>${esc(p[1]*(p[2]||1))}</b></li>`;
+    const li=p=>`<li${playCls(p)}><span>${esc(p[0])}${p[2]===2?' (C)':p[2]===3?' (TC)':''}${clubTag(p)}${playTag(p)}${subNote(p)}</span><b>${esc(p[1]*(p[2]||1))}</b></li>`;
     if(bb)return `<ul class="picks">${xi.map(li).join('')}</ul><div class="benchhd">Bench · Bench Boost, points count</div><ul class="picks">${bench.map(li).join('')}</ul>`;
-    return `<ul class="picks">${xi.map(li).join('')}</ul>${bench.length?`<div class="note" style="margin-top:6px">Bench: ${bench.map(p=>esc(p[0])+' '+esc(p[1])+(p[5]==='out'?' (subbed off)':'')).join(', ')}</div>`:''}`};
+    return `<ul class="picks">${xi.map(li).join('')}</ul>${bench.length?`<div class="note" style="margin-top:6px">Bench: ${bench.map(p=>esc(p[0])+clubTag(p)+' '+esc(p[1])+(p[5]==='out'?' (subbed off)':'')).join(', ')}</div>`:''}`};
   const body=rows.map((t,i)=>`<details class="card lrow${t.gross===lo?' lo':''}"><summary><span class="rk">${i+1}${byGw?'':mvh(t)}</span><span class="who"><span class="tm">${esc(t.team)}</span><span class="mg">${chipTag(t)}${esc(t.player)}${t.cap?' · C '+esc(t.cap):''} · ${esc(t.played)}/${t.picks.filter(p=>p[2]>0).length||11} played${txNet(t)!=null?` · <span class="txs">Transfers ${sgn(txNet(t))}</span>`:''}</span></span><span class="n"><b>${esc(t.net)}</b>${t.hits?`<span class="note"> (-${esc(t.hits)})</span>`:''}</span><span class="n tot">${esc(t.total)}</span><span class="cv" aria-hidden="true">▾</span></summary>${wrank(t.entry)}${pk(t)}${txBox(t)}</details>`).join('');
   const tabs=`<div class="seg" role="group" aria-label="Live view" style="margin-right:8px"><button data-lv="table" class="${S.liveView==='matches'?'':'on'}">Table</button><button data-lv="matches" class="${S.liveView==='matches'?'on':''}">Matches</button></div>`;
   if(S.liveView==='matches')return `<section class="band"><div class="wrap"><div class="sec"><h2>Matches</h2><span class="note">${head}</span></div>${tabs}${vMatches(rows)}</div></section>`;
@@ -285,7 +292,7 @@ function vLive(){
   ${vHotWatch(rows,L.live)}
   ${tabs}<div class="seg" role="group" aria-label="Sort"><button data-ls="total" class="${byGw?'':'on'}">Overall</button><button data-ls="gw" class="${byGw?'on':''}">This GW</button></div>
   <div class="lhead"><span>#</span><span>Team</span><span class="n">GW</span><span class="n">Total</span><span></span></div>${body}
-  <p class="note" style="margin-top:12px">Red = lowest gross score right now (hot shot zone). ▲▼ = league places moved this GW. Tap a team for its players and world rank. Auto-subs apply after the gameweek.</p>
+  <p class="note" style="margin-top:12px">Red = lowest gross score right now (hot shot zone). ▲▼ = league places moved this GW. Tap a team for its players and world rank. Green bold = playing right now (with match minute). Auto-subs apply after the gameweek.</p>
   ${vScorers(rows,L)}
   ${vCompare(rows)}</div></section>`;
 }
@@ -423,7 +430,7 @@ function vCompare(rows){
   const sa=setOf(A),sb=setOf(B);
   const diff=(t,other)=>xi(t).reduce((s,p)=>s+(other.has(p[0])&&other.get(p[0])===p[2]?0:p[1]*(p[2]-(other.get(p[0])||0))),0);
   const col=(t,other)=>`<div class="card"><div class="tm">${esc(t.team)}</div><div class="mg">${chipTag(t)}${esc(t.player)}${txNet(t)!=null?' · Transfers '+sgn(txNet(t)):''}</div><div class="cmpn">${esc(t.net)}<span class="note"> GW pts${t.hits?' (-'+esc(t.hits)+' hit)':''}</span></div>
-    <ul class="picks">${xi(t).map(p=>{const same=other.has(p[0])&&other.get(p[0])===p[2];return `<li class="${same?'same':'dif'}"><span>${esc(p[0])}${p[2]===2?' (C)':p[2]===3?' (TC)':''}${subNote(p)}</span><b>${esc(p[1]*p[2])}</b></li>`}).join('')}</ul></div>`;
+    <ul class="picks">${xi(t).map(p=>{const same=other.has(p[0])&&other.get(p[0])===p[2];return `<li class="${same?'same':'dif'}${liveFx(p)&&p[5]!=='out'?' inplay':''}"><span>${esc(p[0])}${p[2]===2?' (C)':p[2]===3?' (TC)':''}${clubTag(p)}${playTag(p)}${subNote(p)}</span><b>${esc(p[1]*p[2])}</b></li>`}).join('')}</ul></div>`;
   const da=diff(A,sb),db_=diff(B,sa);
   return `<div class="card cmpbox"><div class="sec" style="margin-bottom:10px"><h3>Compare</h3><span class="note">Grey = same player, same armband. Bold = differentials.</span></div>
    <div class="row2">${sel('A',a)}${sel('B',b)}</div>
