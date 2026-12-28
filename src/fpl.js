@@ -275,7 +275,7 @@ async function buildLive(env, db, st, gw, teams, live, prov, raw) {
     });
     const raw = (el) => (stat.get(el)?.total_points || 0) + (prov.get(el) || 0);
     const tx = pk.tx ? pk.tx.map(([o, i]) => [nm[o] || String(o), raw(o), nm[i] || String(i), raw(i)]) : null;
-    out[t.entry] = { team: t.team, player: t.player, gross, hits: pk.cost, net: gross - pk.cost, total: (t.total || 0), played, cap, picks, chip: pk.chip || null, tx };
+    out[t.entry] = { team: t.team, player: t.player, gross, hits: pk.cost, net: gross - pk.cost, total: (t.total || 0), played, cap, vc: pk.picks.find((x) => x[2])?.[0] || null, picks, chip: pk.chip || null, tx };
   }
   return out;
 }
