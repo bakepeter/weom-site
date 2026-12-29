@@ -190,12 +190,17 @@ async function elInfo(env, db, st, gw) {
 }
 
 // Clubs that have no match left this gameweek (all finished, or a blank),
-// and clubs whose last match has kicked off (lineups are known).
-function clubsDone(raw) {
+// and clubs whose last match is under way in FPL's feed (lineups are known).
+// FPL flags a match started at kickoff but credits player minutes a few
+// minutes later, so "under way" needs a teammate already on the clock, or
+// 20 minutes since kickoff.
+const FEED_LAG = 20 * 60e3;
+export function clubsDone(raw, clubsOnClock = new Set(), now = Date.now()) {
   const open = new Set(), waiting = new Set();
   for (const f of raw || []) {
     if (!f.finished_provisional) { open.add(f.team_h); open.add(f.team_a); }
-    if (!f.started) { waiting.add(f.team_h); waiting.add(f.team_a); }
+    const lagging = now - Date.parse(f.kickoff_time || 0) < FEED_LAG;
+    for (const c of [f.team_h, f.team_a]) if (!f.started || (lagging && !clubsOnClock.has(c))) waiting.add(c);
   }
   const done = (club) => club != null && !open.has(club);
   done.started = (club) => club != null && !waiting.has(club);
@@ -257,7 +262,9 @@ async function buildLive(env, db, st, gw, teams, live, prov, raw) {
   const info = await elInfo(env, db, st, gw).catch(() => ({}));
   const nm = await names(env, db, st, gw).catch(() => ({}));
   const stat = new Map(live.elements.map((e) => [e.id, e.stats]));
-  const done = clubsDone(raw);
+  const onClock = new Set();
+  for (const e of live.elements) if (e.stats?.minutes > 0 && info[e.id]) onClock.add(info[e.id][1]);
+  const done = clubsDone(raw, onClock);
   const out = {};
   for (const t of teams) {
     const pk = st.picks?.by?.[t.entry];
