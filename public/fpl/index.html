@@ -116,6 +116,7 @@ footer{background:var(--k);color:#fff;text-align:center;padding:28px 16px}footer
 .ctag{display:inline-block;font-size:11px;font-weight:700;background:var(--red);color:#fff;border-radius:999px;padding:1px 8px;text-transform:uppercase;letter-spacing:.03em;vertical-align:1px}
 .tx{margin-top:12px;padding-top:8px;border-top:3px solid var(--ink)}.txh{display:flex;align-items:baseline;gap:6px;margin-bottom:6px}.txn{margin-left:auto;font-family:"Alfa Slab One",Georgia,serif;font-size:20px}.txn.up,.txs.up{color:#1a7f37}.txn.dn{color:var(--red)}
 .txr{display:grid;grid-template-columns:minmax(0,1fr) 36px minmax(0,1fr) 36px;gap:6px;padding:4px 0;border-bottom:1px solid var(--line)}.txr s{color:var(--mut)}.txr>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.txr .n{text-align:right;font-weight:700}.txhd{font-size:12px;font-weight:700;text-transform:uppercase;color:var(--mut);border-bottom:2px solid var(--line)}
+.flop{border-bottom:2px solid var(--soft)}.flop:last-of-type{border-bottom:0}.flop>summary{gap:8px;padding:6px 0;font-weight:400}.flop>summary::before{content:none!important;display:none}.flop>summary::-webkit-details-marker{display:none}.flop .who{display:flex;flex-direction:column;min-width:0}.flop .picks{margin:0 0 10px}
 .tag{font-size:11px;font-weight:700;background:var(--gold);color:#121614;border-radius:999px;padding:1px 7px;vertical-align:1px}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
 <nav><a class="brand" href="#table"><img src="logo.png" alt="">Dodo FPL</a>
@@ -295,6 +296,7 @@ function vLive(){
   ${tabs}<div class="seg" role="group" aria-label="Sort"><button data-ls="total" class="${byGw?'':'on'}">Overall</button><button data-ls="gw" class="${byGw?'on':''}">This GW</button></div>
   <div class="lhead"><span>#</span><span>Team</span><span class="n">GW</span><span class="n">Total</span><span></span></div>${body}
   <p class="note" style="margin-top:12px">Red = lowest gross score right now (hot shot zone). ▲▼ = league places moved this GW. Tap a team for its players and world rank. Green bold = playing right now (with match minute). Auto-subs apply after the gameweek.</p>
+  ${vFlops()}
   ${vScorers(rows,L)}
   ${vCompare(rows)}</div></section>`;
 }
@@ -320,6 +322,19 @@ function vMatches(rows){
   <p class="note" style="margin-top:12px">Updates every minute during matches. 🦤 = how many Dodo starting XIs have that player. Odds are bookmaker win/draw/loss chances. Provisional bonus comes from BPS and counts in live points until FPL confirms it. FT* = full time, points not yet final.</p>`;
 }
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-lv]');if(!b)return;S.liveView=b.dataset.lv;render(true)});
+// Transfer flops: top three net losses per block of three gameweeks (meta/flops).
+function vFlops(){
+  const B=S.flops?.blocks,ks=B?Object.keys(B).map(Number).sort((a,b)=>a-b):[];
+  if(!ks.length)return '';
+  const at=ks.includes(S.flopAt)?S.flopAt:ks[ks.length-1],i=ks.indexOf(at),b=B[at];
+  const lab=x=>x.from===x.end?'GW'+x.from:'GW'+x.from+'–'+x.end;
+  const btn=(k,t,l)=>`<button class="btn s w" data-flop="${k??''}" aria-label="${l}"${k==null?' disabled':''}>${t}</button>`;
+  const row=(t,n)=>`<details class="flop" data-k="flop-${esc(at)}-${esc(t.entry)}"><summary><span class="rk">${n+1}</span><span class="who"><span class="tm">${esc(t.player)}</span><span class="mg">${esc(t.team)}</span></span><span class="txn dn">${sgn(t.net)}</span></summary>
+    <ul class="picks">${t.tx.map(x=>`<li><span><s>${esc(x[0])}</s> → ${esc(x[1])} <span class="note">GW${esc(x[2])}${x[4]?' Free Hit':''}</span></span><b>${sgn(x[3])}</b></li>`).join('')}${t.hits?`<li><span>Points hits</span><b>${sgn(-t.hits)}</b></li>`:''}</ul></details>`;
+  return `<div class="card" id="flops" style="margin:18px 0"><div class="sec" style="margin-bottom:8px"><h3>Transfer flops</h3><div class="btns" style="align-items:center">${btn(ks[i-1],'‹','Earlier gameweeks')}<b>${lab(b)}</b>${btn(ks[i+1],'›','Later gameweeks')}</div></div>
+  ${b.top.length?b.top.map(row).join(''):'<p class="note">Nobody has lost points on transfers here.</p>'}
+  <p class="note" style="margin:8px 0 0">Most points lost on transfers in each three gameweeks${b.to<b.end?`, so far through GW${esc(b.to)}`:''}. Points in − points out from the week of the move, minus hits. Bench and captaincy ignored. Tap a name for the moves.</p></div>`}
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-flop]');if(!b||!b.dataset.flop)return;S.flopAt=Number(b.dataset.flop);render(true)});
 function vScorers(rows,L){
   const m=new Map();
   rows.forEach(t=>t.picks.forEach(p=>{if(p[2]===0)return;const x=m.get(p[0])||{n:p[0],pts:p[1],mins:p[3],own:[],cap:0};x.own.push(first(t.player));if(p[2]>=2)x.cap++;m.set(p[0],x)}));
@@ -620,6 +635,7 @@ render();
   db.doc('meta/hsmodel').onSnapshot(s=>{S.hsmodel=s.exists?s.data():null;render()},()=>{});
   db.doc('meta/hsline').onSnapshot(s=>{S.hsline=s.exists?s.data():null;if(view()==='picks')render()},()=>{});
   let lastDl=null;db.doc('meta/league').onSnapshot(s=>{const d=s.exists?s.data().nextDeadline:null;if(d!==lastDl){lastDl=d;loadBets()}},()=>{});
+  db.doc('meta/flops').onSnapshot(s=>{S.flops=s.exists?s.data():null;render()},fail);
   db.doc('meta/live').onSnapshot(s=>{S.live=s.exists?s.data():null;render()},fail);
   db.doc('meta/rules').onSnapshot(s=>{S.rules=s.exists?s.data():null;render()},fail);
   const subd=new Set();

@@ -115,7 +115,7 @@ async function api(req, env, url, s, ctx) {
 
   if (op === "changes") {
     const since = Number(url.searchParams.get("since") || 0);
-    const { results } = await env.DB.prepare("SELECT path,data,deleted,updated FROM docs WHERE app=? AND updated>? ORDER BY updated LIMIT 5000").bind(app, since).all();
+    const { results } = await env.DB.prepare("SELECT path,data,deleted,updated FROM docs WHERE app=? AND updated>? AND substr(path,1,1)<>'_' ORDER BY updated LIMIT 5000").bind(app, since).all();
     return json({ rows: results.map((r) => ({ p: r.path, d: r.deleted ? null : JSON.parse(r.data), u: r.updated })), now: Date.now() });
   }
 
