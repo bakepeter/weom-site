@@ -7,6 +7,7 @@
 // a starter's club has finished its gameweek without him playing.
 
 import { line as hsLine, chipsLeft } from "./bets.js";
+import * as flops from "./flops.js";
 
 let BASE = "https://fantasy.premierleague.com/api/";
 const LIVE_WINDOW = 130 * 60e3; // kickoff to roughly full time
@@ -118,6 +119,11 @@ export async function syncFpl(env, { putDoc, getDoc }, when = new Date(), force 
       if (L?.gw === gw) await writeLive(env, { putDoc, getDoc }, st, gw, teams, live, now, !!L.live, provBonus(raw), raw);
     } else if (!st.fixAt || now - st.fixAt >= 3 * 60 * 60e3) {
       await fixturesSync(env, { putDoc, getDoc }, st, now);
+    } else if (flops.missing(st)) {
+      // Transfer flops: fill in one earlier gameweek per quiet minute.
+      const db = { putDoc, getDoc }, g = st.hist.gw;
+      const info = await elInfo(env, db, st, g), nm = await names(env, db, st, g);
+      await flops.past(env, db, st, flops.missing(st), { fpl, teams: await listTeams(env), nm, info });
     } else return;
     st.error = null;
   } catch (e) {
@@ -171,6 +177,7 @@ async function fullSync(env, db, st, now) {
     await writeLive(env, db, st, gw, teams, live, now, false, prov, rawGw);
     const nm = await names(env, db, st, gw).catch(() => ({}));
     await db.putDoc(env, "fpl", "meta/matches", matchesDoc(gw, rawGw, nm, now, prov, await ogClubs(env, db, st, gw, rawGw)), "cron");
+    await flopsNow(env, db, st, gw, now, teams, live, prov, nm);
     if (st.modelGw !== gw || !st.modelAt || now - st.modelAt >= 6 * 60 * 60e3) {
       st.modelAt = now; // set first so a failure doesn't retry every run
       await modelSync(env, db, st, gw, rawGw, now).catch((e) => { st.modelError = String(e.message || e).slice(0, 200); });
@@ -377,11 +384,20 @@ async function liveSync(env, db, st, gw, now) {
   await db.putDoc(env, "fpl", "meta/live", { gw, live: true, updated: new Date(now).toISOString(), teams: out }, "cron");
   const nm = await names(env, db, st, gw).catch(() => ({}));
   await db.putDoc(env, "fpl", "meta/matches", matchesDoc(gw, raw, nm, now, prov, await ogClubs(env, db, st, gw, raw)), "cron");
+  await flopsNow(env, db, st, gw, now, teams, live, prov, nm);
   // Refresh fixture status so we stop when the last match ends.
   const fresh = slim(gw, raw);
   st.fixtures = [...fresh, ...(st.fixtures || []).filter((f) => f.gw !== gw)];
   const meta = (await db.getDoc(env, "fpl", "meta/league")) || {};
   await db.putDoc(env, "fpl", "meta/league", { ...meta, live: true, liveGw: gw, syncedAt: new Date(now).toISOString() }, "cron");
+}
+
+// Transfer flops must never hold up live scores.
+async function flopsNow(env, db, st, gw, now, teams, live, prov, nm) {
+  try {
+    await flops.current(env, db, st, gw, now, { teams, live, prov, nm, info: await elInfo(env, db, st, gw) });
+    st.flopsError = null;
+  } catch (e) { st.flopsError = String(e.message || e).slice(0, 200); }
 }
 
 async function listTeams(env) {
