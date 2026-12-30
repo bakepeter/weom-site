@@ -43,9 +43,33 @@ function provBonus(raw) {
   return add;
 }
 
+// FPL's feed credits a goal to the scorer before it moves the team score, so
+// the live score is whichever is higher: FPL's score or the goals credited.
+// Own goals count for the other team, using the player's club when known.
+export function scoreOf(f, els = {}) {
+  let h = 0, a = 0;
+  const each = (k, fn) => {
+    const s = f.stats?.find((x) => x.identifier === k);
+    for (const side of ["h", "a"]) for (const x of s?.[side] || []) {
+      const club = els[x.element]?.[1];
+      fn(club === f.team_h ? "h" : club === f.team_a ? "a" : side, x.value);
+    }
+  };
+  each("goals_scored", (side, n) => { if (side === "h") h += n; else a += n; });
+  each("own_goals", (side, n) => { if (side === "h") a += n; else h += n; });
+  // Once the result is final, FPL's score stands.
+  if (!f.started || f.finished) return [f.team_h_score, f.team_a_score];
+  return [Math.max(f.team_h_score || 0, h), Math.max(f.team_a_score || 0, a)];
+}
+// Player clubs are only needed when someone has scored an own goal.
+const ogClubs = async (env, db, st, gw, raw) =>
+  raw.some((f) => f.stats?.some((x) => x.identifier === "own_goals" && (x.h.length || x.a.length)))
+    ? elInfo(env, db, st, gw).catch(() => ({})) : {};
+
 // meta/matches: scores and key stats for each match of the gameweek.
-function matchesDoc(gw, raw, nm, now, prov) {
+function matchesDoc(gw, raw, nm, now, prov, els) {
   const list = raw.map((f) => {
+    const [hs, as] = scoreOf(f, els);
     const st = (k) => f.stats?.find((x) => x.identifier === k) || { h: [], a: [] };
     const ev = (k, top = 99) => [...st(k).h.map((x) => [nm[x.element] || String(x.element), "h", x.value]), ...st(k).a.map((x) => [nm[x.element] || String(x.element), "a", x.value])]
       .sort((x, y) => y[2] - x[2]).slice(0, top);
@@ -56,7 +80,7 @@ function matchesDoc(gw, raw, nm, now, prov) {
       pb = bonus.length > 0;
     }
     return {
-      id: f.id, h: f.team_h, a: f.team_a, hs: f.team_h_score, as: f.team_a_score, ko: f.kickoff_time,
+      id: f.id, h: f.team_h, a: f.team_a, hs, as, ko: f.kickoff_time,
       started: !!f.started, done: !!f.finished_provisional, final: !!f.finished, min: f.minutes || 0,
       goals: ev("goals_scored"), assists: ev("assists"), og: ev("own_goals"),
       yc: ev("yellow_cards"), rc: ev("red_cards"), saves: ev("saves", 4), pens: [...ev("penalties_saved"), ...ev("penalties_missed").map((x) => [x[0], x[1], -x[2]])],
@@ -146,7 +170,7 @@ async function fullSync(env, db, st, now) {
     const prov = provBonus(rawGw);
     await writeLive(env, db, st, gw, teams, live, now, false, prov, rawGw);
     const nm = await names(env, db, st, gw).catch(() => ({}));
-    await db.putDoc(env, "fpl", "meta/matches", matchesDoc(gw, rawGw, nm, now, prov), "cron");
+    await db.putDoc(env, "fpl", "meta/matches", matchesDoc(gw, rawGw, nm, now, prov, await ogClubs(env, db, st, gw, rawGw)), "cron");
     if (st.modelGw !== gw || !st.modelAt || now - st.modelAt >= 6 * 60 * 60e3) {
       st.modelAt = now; // set first so a failure doesn't retry every run
       await modelSync(env, db, st, gw, rawGw, now).catch((e) => { st.modelError = String(e.message || e).slice(0, 200); });
@@ -352,7 +376,7 @@ async function liveSync(env, db, st, gw, now) {
   }
   await db.putDoc(env, "fpl", "meta/live", { gw, live: true, updated: new Date(now).toISOString(), teams: out }, "cron");
   const nm = await names(env, db, st, gw).catch(() => ({}));
-  await db.putDoc(env, "fpl", "meta/matches", matchesDoc(gw, raw, nm, now, prov), "cron");
+  await db.putDoc(env, "fpl", "meta/matches", matchesDoc(gw, raw, nm, now, prov, await ogClubs(env, db, st, gw, raw)), "cron");
   // Refresh fixture status so we stop when the last match ends.
   const fresh = slim(gw, raw);
   st.fixtures = [...fresh, ...(st.fixtures || []).filter((f) => f.gw !== gw)];
